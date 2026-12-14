@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Minimal rounded document card with folded top-right corner -->
+    <path
+        android:fillColor="#FFF8FAFC"
+        android:pathData="M37,28 L61,28 L74,41 L74,75 C74,77.76 71.76,80 69,80 L37,80 C34.24,80 32,77.76 32,75 L32,33 C32,30.24 34.24,28 37,28 Z" />
+
+    <!-- Subtle folded corner accent -->
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M61,28 L61,37 C61,39.21 62.79,41 65,41 L74,41 Z" />
+
+    <!-- Minimal document lines -->
+    <path
+        android:fillColor="#FF94A3B8"
+        android:pathData="M40,47 L56,47 C57.1,47 58,47.9 58,49 C58,50.1 57.1,51 56,51 L40,51 C38.9,51 38,50.1 38,49 C38,47.9 38.9,47 40,47 Z" />
+    <path
+        android:fillColor="#FFCBD5E1"
+        android:pathData="M40,56 L53,56 C54.1,56 55,56.9 55,58 C55,59.1 54.1,60 53,60 L40,60 C38.9,60 38,59.1 38,58 C38,56.9 38.9,56 40,56 Z" />
+
+    <!-- Minimal vault shield badge in vibrant sky-teal -->
+    <path
+        android:fillColor="#FF0EA5E9"
+        android:pathData="M66,54 L76,58.2 L76,65.5 C76,71.7 71.7,77.1 66,79 C60.3,77.1 56,71.7 56,65.5 L56,58.2 Z" />
+
+    <!-- Clean keyhole / lock mark inside shield -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M66,62.5 C67.38,62.5 68.5,63.62 68.5,65 C68.5,65.96 67.96,66.79 67.17,67.21 L67.65,71.2 L64.35,71.2 L64.83,67.21 C64.04,66.79 63.5,65.96 63.5,65 C63.5,63.62 64.62,62.5 66,62.5 Z" />
+</vector>
