@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.docvault.app.data.DocCategory
 import com.docvault.app.data.DocumentClassifier
 import com.docvault.app.data.TagItem
@@ -366,10 +368,12 @@ fun ManageTagsDialog(
   onDismiss: () -> Unit,
 ) {
   var newTagText by remember { mutableStateOf("") }
+  var reclassifying by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
 
   AlertDialog(
-    onDismissRequest = onDismiss,
+    onDismissRequest = { if (!reclassifying) onDismiss() },
+    properties = DialogProperties(dismissOnBackPress = !reclassifying, dismissOnClickOutside = !reclassifying),
     title = { Text("Manage Tags") },
     text = {
       Column(
@@ -377,17 +381,29 @@ fun ManageTagsDialog(
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         OutlinedButton(
+          enabled = !reclassifying,
           onClick = {
+            reclassifying = true
             scope.launch {
-              onReclassifyAll()
-              onDismiss()
+              try {
+                onReclassifyAll()
+                onDismiss()
+              } finally {
+                reclassifying = false
+              }
             }
           },
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Smart Auto-Tag All Documents")
+          if (reclassifying) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Analyzing & Auto-Tagging…")
+          } else {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Smart Auto-Tag All Documents")
+          }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -437,7 +453,7 @@ fun ManageTagsDialog(
       }
     },
     confirmButton = {
-      TextButton(onClick = onDismiss) { Text("Done") }
+      TextButton(enabled = !reclassifying, onClick = onDismiss) { Text("Done") }
     },
   )
 }

@@ -53,7 +53,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,6 +89,7 @@ import com.docvault.app.tools.PhoneDocumentScanner
 import com.docvault.app.tools.PhoneScanSummary
 import com.docvault.app.tools.SuggestedPhoneDoc
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -111,6 +114,7 @@ fun PhoneScanSheet(
   var hasMediaPerm by remember { mutableStateOf(PhoneDocumentScanner.hasMediaPermission(activity)) }
   var hasAllFiles by remember { mutableStateOf(PhoneDocumentScanner.hasAllFilesAccess()) }
   var scanning by remember { mutableStateOf(false) }
+  var activeScanJob by remember { mutableStateOf<Job?>(null) }
   var scanProgressMsg by remember { mutableStateOf("Scanning phone folders…") }
   var scanProgressPct by remember { mutableStateOf<Float?>(null) }
   var summary by remember { mutableStateOf<PhoneScanSummary?>(null) }
@@ -122,30 +126,37 @@ fun PhoneScanSheet(
   var importTotalCount by remember { mutableIntStateOf(0) }
 
   fun runScan() {
+    activeScanJob?.cancel()
     scanning = true
     scanProgressMsg = "Scanning phone folders…"
     scanProgressPct = null
-    scope.launch {
-      val result =
-        PhoneDocumentScanner.scanPhone(activity, documents) { progress ->
-          scanProgressMsg = progress.message
-          scanProgressPct =
-            if (progress.total > 0) (progress.processed.toFloat() / progress.total).coerceIn(0f, 1f)
-            else null
+    activeScanJob =
+      scope.launch {
+        try {
+          val result =
+            PhoneDocumentScanner.scanPhone(activity, documents) { progress ->
+              activity.runOnUiThread {
+                scanProgressMsg = progress.message
+                scanProgressPct =
+                  if (progress.total > 0) (progress.processed.toFloat() / progress.total).coerceIn(0f, 1f)
+                  else null
+              }
+            }
+          summary = result
+          hasAllFiles = result.hasAllFilesAccess
+          selectedIds =
+            result.suggestions
+              .filter { it.confidenceScore >= 85 }
+              .take(15)
+              .map { it.id }
+              .toSet()
+          if (activeFilter == FILTER_ALREADY_IN_VAULT && result.alreadyInVault.isEmpty()) {
+            activeFilter = FILTER_SUGGESTED_ALL
+          }
+        } finally {
+          scanning = false
         }
-      summary = result
-      hasAllFiles = result.hasAllFilesAccess
-      selectedIds =
-        result.suggestions
-          .filter { it.confidenceScore >= 85 }
-          .take(15)
-          .map { it.id }
-          .toSet()
-      if (activeFilter == FILTER_ALREADY_IN_VAULT && result.alreadyInVault.isEmpty()) {
-        activeFilter = FILTER_SUGGESTED_ALL
       }
-      scanning = false
-    }
   }
 
   val mediaPermLauncher =
@@ -186,9 +197,17 @@ fun PhoneScanSheet(
       }
     }
 
+  val isBusy = scanning || importing
+  val sheetState =
+    rememberModalBottomSheetState(
+      skipPartiallyExpanded = true,
+      confirmValueChange = { target -> target != SheetValue.Hidden || !isBusy },
+    )
+
   ModalBottomSheet(
-    onDismissRequest = { if (!importing) onDismiss() },
-    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    onDismissRequest = { if (!isBusy) onDismiss() },
+    sheetState = sheetState,
+    properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isBusy),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
@@ -276,7 +295,7 @@ fun PhoneScanSheet(
         }
       } else if (scanning) {
         Column(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+          modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -287,6 +306,16 @@ fun PhoneScanSheet(
             CircularProgressIndicator()
           }
           Text(scanProgressMsg, style = MaterialTheme.typography.bodySmall)
+          TextButton(
+            onClick = {
+              activeScanJob?.cancel()
+              activeScanJob = null
+              scanning = false
+              if (summary == null) onDismiss()
+            },
+          ) {
+            Text("Cancel Scan")
+          }
         }
       } else if (summary != null && summary!!.suggestions.isEmpty() && summary!!.alreadyInVault.isEmpty()) {
         Box(
@@ -397,21 +426,24 @@ fun PhoneScanSheet(
             importTotalCount = chosen.size
             scope.launch {
               var importedOk = 0
-              for (item in chosen) {
-                runCatching {
-                  container.repository.importPhoneFileOrUri(
-                    file = item.file,
-                    contentUri = item.contentUri,
-                    displayName = item.displayName,
-                    mimeType = item.mimeType,
-                  )
-                }.onSuccess { importedOk++ }
-                importDoneCount++
+              try {
+                for (item in chosen) {
+                  runCatching {
+                    container.repository.importPhoneFileOrUri(
+                      file = item.file,
+                      contentUri = item.contentUri,
+                      displayName = item.displayName,
+                      mimeType = item.mimeType,
+                    )
+                  }.onSuccess { importedOk++ }
+                  importDoneCount++
+                }
+                if (importedOk > 0 && settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
+                  DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
+                }
+              } finally {
+                importing = false
               }
-              if (importedOk > 0 && settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
-                DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
-              }
-              importing = false
               onImportedCount(importedOk)
             }
           },

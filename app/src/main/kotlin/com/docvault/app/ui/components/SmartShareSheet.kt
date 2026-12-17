@@ -23,9 +23,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,7 +84,16 @@ fun SmartShareSheet(
     }
   }
 
-  ModalBottomSheet(onDismissRequest = { if (busyMessage == null) onDismiss() }) {
+  val shareBusy = busyMessage != null
+  val sheetState =
+    rememberModalBottomSheetState(
+      confirmValueChange = { target -> target != SheetValue.Hidden || !shareBusy },
+    )
+  ModalBottomSheet(
+    onDismissRequest = { if (!shareBusy) onDismiss() },
+    sheetState = sheetState,
+    properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !shareBusy),
+  ) {
     Column(
       modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
     ) {

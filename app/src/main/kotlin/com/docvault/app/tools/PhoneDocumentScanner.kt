@@ -482,8 +482,14 @@ object PhoneDocumentScanner {
   }
 
   fun hasMediaPermission(context: Context): Boolean {
-    return ContextCompat.checkSelfPermission(context, requiredMediaPermission()) ==
+    if (ContextCompat.checkSelfPermission(context, requiredMediaPermission()) ==
       PackageManager.PERMISSION_GRANTED
+    ) {
+      return true
+    }
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+      ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) ==
+        PackageManager.PERMISSION_GRANTED
   }
 
   fun hasAllFilesAccess(): Boolean {

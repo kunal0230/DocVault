@@ -75,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.fragment.app.FragmentActivity
 import com.docvault.app.AppContainer
 import com.docvault.app.BuildConfig
@@ -812,6 +813,7 @@ fun SettingsScreen(
   availableUpdate?.let { update ->
     AlertDialog(
       onDismissRequest = { if (!downloadingUpdate) availableUpdate = null },
+      properties = DialogProperties(dismissOnBackPress = !downloadingUpdate, dismissOnClickOutside = !downloadingUpdate),
       title = { Text("Update Available: ${update.versionTag}") },
       text = {
         Column(
