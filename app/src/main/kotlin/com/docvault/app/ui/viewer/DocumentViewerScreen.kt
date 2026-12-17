@@ -393,10 +393,6 @@ fun DocumentViewerScreen(
                       value = doc.docNumber,
                       isSensitive = doc.isSensitive,
                     )
-                    val msg =
-                      if (doc.isSensitive) "Copied ID number (auto-clears in 45s)"
-                      else "Copied ID number"
-                    Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
                   },
                   modifier = Modifier.size(32.dp),
                 ) {

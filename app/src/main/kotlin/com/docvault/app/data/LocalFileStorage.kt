@@ -342,7 +342,6 @@ class LocalFileStorage(
                 output.fd.sync()
               }
             }
-            file.delete()
             if (!encTmp.renameTo(file)) {
               encTmp.copyTo(file, overwrite = true)
               encTmp.delete()
@@ -367,7 +366,6 @@ class LocalFileStorage(
             val plain = thumb.readBytes()
             val enc = crypto.encryptBytes(plain)
             encTmp.writeBytes(enc)
-            thumb.delete()
             if (!encTmp.renameTo(thumb)) {
               encTmp.copyTo(thumb, overwrite = true)
               encTmp.delete()

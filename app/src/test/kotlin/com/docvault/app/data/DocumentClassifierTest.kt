@@ -97,6 +97,10 @@ class DocumentClassifierTest {
     val flight = DocumentClassifier.classify(title = "IndiGo Boarding Pass", extractedText = "PNR XYZ123 Flight 6E")
     assertEquals(DocCategory.TRAVEL, flight.category)
     assertTrue("Travel" in flight.suggestedTags)
+
+    val emiratesCamelCase = DocumentClassifier.classify(title = "EmiratesTicket1", fileName = "EmiratesTicket1.pdf")
+    assertEquals(DocCategory.TRAVEL, emiratesCamelCase.category)
+    assertTrue("Travel" in emiratesCamelCase.suggestedTags)
   }
 
   @Test

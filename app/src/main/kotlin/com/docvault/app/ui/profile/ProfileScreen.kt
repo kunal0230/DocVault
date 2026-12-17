@@ -1,6 +1,5 @@
 package com.docvault.app.ui.profile
 
-import android.widget.Toast
 import com.docvault.app.security.SecureClipboardHelper
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -115,8 +114,6 @@ fun ProfileScreen(
 
   fun copyText(label: String, text: String, isSensitive: Boolean = true) {
     SecureClipboardHelper.copy(activity, label, text, isSensitive = isSensitive)
-    val suffix = if (isSensitive) " (auto-clears in 45s)" else ""
-    Toast.makeText(activity, "Copied $label$suffix", Toast.LENGTH_SHORT).show()
   }
 
   val fullName = remember(fields) { fields.firstOrNull { it.fieldKey == "full_name" }?.value }

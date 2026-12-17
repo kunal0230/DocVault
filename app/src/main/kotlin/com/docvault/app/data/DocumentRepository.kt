@@ -86,13 +86,13 @@ class DocumentRepository(
               cv.put("thumbnail_path", newThumb)
             }
             if (extractedText.isNotBlank() && extractedText != doc.extractedText) {
-              cv.put("extracted_text", extractedText)
+              cv.put("extracted_text", crypto.encryptString(extractedText))
             }
             if (classified != null && classified.category != DocCategory.OTHER) {
               cv.put("category", classified.category.name)
             }
             if (doc.docNumber.isNullOrBlank() && classified?.extractedDocNumber != null) {
-              cv.put("doc_number", classified.extractedDocNumber)
+              cv.put("doc_number", crypto.encryptString(classified.extractedDocNumber))
             }
             if (!doc.isSensitive && classified?.isLikelySensitive == true) {
               cv.put("is_sensitive", 1)

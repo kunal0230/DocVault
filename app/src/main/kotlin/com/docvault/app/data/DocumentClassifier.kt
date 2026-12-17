@@ -172,7 +172,7 @@ object DocumentClassifier {
       Rule(
         category = DocCategory.TRAVEL,
         tags = listOf("Travel"),
-        titleWords = Regex("\\b(boarding\\s*pass|flight|pnr|e-?ticket|irctc|railway|visa|itinerary|hotel\\s*booking|travel)\\b", RegexOption.IGNORE_CASE),
+        titleWords = Regex("\\b(boarding\\s*pass|flight|pnr|e-?ticket|emirates|lufthansa|air\\s*india|indigo|irctc|railway|visa|itinerary|hotel\\s*booking|travel)\\b", RegexOption.IGNORE_CASE),
         bodyWords = Regex("\\b(boarding\\s*pass|flight\\s*no|pnr\\s*number|departure\\s*time|arrival\\s*time|visa\\s*type|schengen)\\b", RegexOption.IGNORE_CASE),
         titleWeight = 14,
         bodyWeight = 5,
@@ -203,7 +203,12 @@ object DocumentClassifier {
     extractedText: String = "",
     notes: String = "",
   ): ClassificationResult {
-    val headerText = listOf(title, fileName, notes).filter { it.isNotBlank() }.joinToString(" ")
+    val headerText =
+      listOf(title, fileName, notes)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+        .replace(Regex("([a-z])([A-Z])"), "$1 $2")
+        .replace(Regex("([A-Za-z])(\\d)"), "$1 $2")
     val bodyText = extractedText
 
     val categoryScores = mutableMapOf<DocCategory, Int>()
