@@ -61,6 +61,8 @@ class ProfileRepository(
                 put("is_sensitive", if (c.isSensitive) 1 else 0)
                 put("is_pinned", if (existing?.isPinned == true) 1 else 0)
                 put("is_user_edited", 0)
+                put("verification_status", c.verificationStatus.name)
+                put("verification_detail", c.verificationDetail)
                 put("updated_at_ms", now)
               }
             db.insertWithOnConflict("profile_fields", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
@@ -103,6 +105,8 @@ class ProfileRepository(
             put("is_sensitive", if (isSensitive) 1 else 0)
             put("is_pinned", if (isPinned) 1 else 0)
             put("is_user_edited", 1)
+            put("verification_status", ProfileVerificationStatus.USER_CONFIRMED.name)
+            put("verification_detail", if (existing == null) "Added manually" else "Confirmed by you")
             put("updated_at_ms", System.currentTimeMillis())
           }
         dbHelper.writableDatabase.insertWithOnConflict("profile_fields", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
@@ -161,7 +165,7 @@ class ProfileRepository(
     val list = mutableListOf<ProfileFieldItem>()
     dbHelper.readableDatabase
       .rawQuery(
-        "SELECT id, field_key, label, value, category, source_doc_id, source_doc_title, is_sensitive, is_pinned, is_user_edited, updated_at_ms FROM profile_fields",
+        "SELECT id, field_key, label, value, category, source_doc_id, source_doc_title, is_sensitive, is_pinned, is_user_edited, verification_status, verification_detail, updated_at_ms FROM profile_fields",
         null,
       )
       .use { c ->
@@ -178,7 +182,9 @@ class ProfileRepository(
               isSensitive = c.getInt(7) == 1,
               isPinned = c.getInt(8) == 1,
               isUserEdited = c.getInt(9) == 1,
-              updatedAtMs = c.getLong(10),
+              verificationStatus = ProfileVerificationStatus.fromStorage(c.getString(10)),
+              verificationDetail = c.getString(11),
+              updatedAtMs = c.getLong(12),
             )
         }
       }

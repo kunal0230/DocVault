@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -88,6 +89,7 @@ import androidx.fragment.app.FragmentActivity
 import com.docvault.app.AppContainer
 import com.docvault.app.profile.ProfileCategory
 import com.docvault.app.profile.ProfileFieldItem
+import com.docvault.app.profile.ProfileVerificationStatus
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -565,6 +567,15 @@ private fun GroupedProfileSection(
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
+                if (field.verificationStatus != ProfileVerificationStatus.UNVERIFIED) {
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Icon(
+                    imageVector = Icons.Rounded.Verified,
+                    contentDescription = "Verified",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(12.dp),
+                  )
+                }
               }
               Spacer(modifier = Modifier.height(2.dp))
               Text(
@@ -581,6 +592,31 @@ private fun GroupedProfileSection(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
               )
+              val sourceLine =
+                when {
+                  field.verificationStatus == ProfileVerificationStatus.USER_CONFIRMED ->
+                    field.verificationDetail ?: "Confirmed by you"
+                  !field.sourceDocTitle.isNullOrBlank() && field.verificationStatus == ProfileVerificationStatus.VERIFIED ->
+                    "Verified from ${field.sourceDocTitle}"
+                  !field.sourceDocTitle.isNullOrBlank() ->
+                    "Check source: ${field.sourceDocTitle}"
+                  else -> null
+                }
+              if (sourceLine != null) {
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                  text = sourceLine,
+                  style = MaterialTheme.typography.labelSmall,
+                  color =
+                    if (field.verificationStatus == ProfileVerificationStatus.UNVERIFIED) {
+                      MaterialTheme.colorScheme.tertiary
+                    } else {
+                      MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    },
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
             }
 
             if (field.isSensitive) {

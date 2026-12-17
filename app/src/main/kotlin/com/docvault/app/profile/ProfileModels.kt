@@ -15,6 +15,18 @@ enum class ProfileCategory(val displayName: String, val sortOrder: Int) {
   }
 }
 
+enum class ProfileVerificationStatus {
+  VERIFIED,
+  UNVERIFIED,
+  USER_CONFIRMED;
+
+  companion object {
+    fun fromStorage(value: String?): ProfileVerificationStatus {
+      return entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: UNVERIFIED
+    }
+  }
+}
+
 @Serializable
 data class ProfileFieldItem(
   val id: String,
@@ -27,5 +39,7 @@ data class ProfileFieldItem(
   val isSensitive: Boolean = false,
   val isPinned: Boolean = false,
   val isUserEdited: Boolean = false,
+  val verificationStatus: ProfileVerificationStatus = ProfileVerificationStatus.UNVERIFIED,
+  val verificationDetail: String? = null,
   val updatedAtMs: Long = 0L,
 )

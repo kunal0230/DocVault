@@ -84,6 +84,10 @@ class VaultDatabaseHelper(context: Context) :
     if (oldVersion < 3) {
       createProfileTable(db)
     }
+    if (oldVersion < 4) {
+      db.execSQL("ALTER TABLE profile_fields ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED'")
+      db.execSQL("ALTER TABLE profile_fields ADD COLUMN verification_detail TEXT")
+    }
   }
 
   private fun createProfileTable(db: SQLiteDatabase) {
@@ -100,6 +104,8 @@ class VaultDatabaseHelper(context: Context) :
         is_sensitive INTEGER NOT NULL DEFAULT 0,
         is_pinned INTEGER NOT NULL DEFAULT 0,
         is_user_edited INTEGER NOT NULL DEFAULT 0,
+        verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
+        verification_detail TEXT,
         updated_at_ms INTEGER NOT NULL
       )
       """.trimIndent()
@@ -139,6 +145,6 @@ class VaultDatabaseHelper(context: Context) :
 
   companion object {
     private const val DATABASE_NAME = "docvault.db"
-    private const val DATABASE_VERSION = 3
+    private const val DATABASE_VERSION = 4
   }
 }
