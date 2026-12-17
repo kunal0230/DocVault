@@ -117,7 +117,7 @@ fun SettingsScreen(
   var showFolderPicker by remember { mutableStateOf(false) }
   var activeAccessToken by remember { mutableStateOf<String?>(null) }
   var showSetupGuide by remember { mutableStateOf(false) }
-  var pendingActionAfterAuth by remember { mutableStateOf<String?>(null) }
+  var pendingActionAfterAuth by rememberSaveable { mutableStateOf<String?>(null) }
   var showZipPasswordDialog by remember { mutableStateOf(false) }
   var exportingZip by remember { mutableStateOf(false) }
   var readyBackupZip by remember { mutableStateOf<File?>(null) }
@@ -210,13 +210,20 @@ fun SettingsScreen(
           }
           else -> Unit
         }
+      } else {
+        val outcome = container.authManager.extractTokenFromResolutionIntent(activity, res.data)
+        val msg =
+          (outcome as? AuthOutcome.Error)?.message
+            ?: "Google sign-in was canceled or blocked. Check Test Users & SHA-1 in Google Cloud Console."
+        scope.launch { snackbarHostState.showSnackbar(msg) }
       }
     }
 
   fun authorizeAndRun(action: String) {
     scope.launch {
       container.lockManager.suppressNextBackgroundLock()
-      when (val outcome = container.authManager.authorizeInteractive(activity)) {
+      val emailHint = if (action == "SYNC_NOW") settings.googleAccountEmail else null
+      when (val outcome = container.authManager.authorizeInteractive(activity, accountEmail = emailHint)) {
         is AuthOutcome.Authorized -> handleAuthenticated(outcome.accessToken, action)
         is AuthOutcome.NeedsResolution -> {
           pendingActionAfterAuth = action

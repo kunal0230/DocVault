@@ -228,6 +228,10 @@ fun VaultHomeScreen(
           }
           else -> Unit
         }
+      } else {
+        val outcome = container.authManager.extractTokenFromResolutionIntent(activity, res.data)
+        val msg = (outcome as? AuthOutcome.Error)?.message ?: "Google Drive sign-in canceled or incomplete"
+        scope.launch { snackbarHostState.showSnackbar(msg) }
       }
     }
 
@@ -238,7 +242,7 @@ fun VaultHomeScreen(
     }
     scope.launch {
       container.lockManager.suppressNextBackgroundLock()
-      when (val auth = container.authManager.authorizeInteractive(activity)) {
+      when (val auth = container.authManager.authorizeInteractive(activity, accountEmail = settings.googleAccountEmail)) {
         is AuthOutcome.Authorized -> {
           val result = container.syncEngine.syncWithToken(auth.accessToken)
           val msg =

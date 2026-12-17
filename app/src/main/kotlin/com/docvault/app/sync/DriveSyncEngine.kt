@@ -77,7 +77,8 @@ class DriveSyncEngine(
     }
 
   suspend fun syncSilently(): SyncState {
-    return when (val auth = authManager.authorizeSilently()) {
+    val accountEmail = preferences.getCurrent().googleAccountEmail
+    return when (val auth = authManager.authorizeSilently(accountEmail)) {
       is AuthOutcome.Authorized -> syncWithToken(auth.accessToken)
       is AuthOutcome.NeedsResolution -> {
         val msg = "Reconnect Google Drive in Settings"
@@ -99,7 +100,8 @@ class DriveSyncEngine(
     } catch (e: DriveApiException) {
       if (e.statusCode == 401) {
         authManager.invalidateToken(initialToken)
-        when (val refreshed = authManager.authorizeSilently()) {
+        val accountEmail = preferences.getCurrent().googleAccountEmail
+        when (val refreshed = authManager.authorizeSilently(accountEmail)) {
           is AuthOutcome.Authorized -> block(refreshed.accessToken)
           else -> throw e
         }
