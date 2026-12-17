@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -348,7 +349,14 @@ fun ToolsScreen(
       if (busyText != null) {
         Surface(
           color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f),
-          modifier = Modifier.fillMaxSize(),
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+              ),
         ) {
           Box(contentAlignment = Alignment.Center) {
             Card {
@@ -381,9 +389,13 @@ fun ToolsScreen(
               runCatching { container.repository.importFromUri(uri, customTitle = "Scanned Document") }
                 .onSuccess { doc ->
                   editingDoc = doc
+                  container.cachedPhoneScanSummary = null
                   if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
                     DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
                   }
+                }
+                .onFailure { err ->
+                  snackbarHostState.showSnackbar(err.message ?: "Failed to save scanned PDF")
                 }
             }
           },
@@ -400,9 +412,13 @@ fun ToolsScreen(
               runCatching { container.repository.importFromUri(uri, customTitle = "Scanned Document") }
                 .onSuccess { doc ->
                   editingDoc = doc
+                  container.cachedPhoneScanSummary = null
                   if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
                     DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
                   }
+                }
+                .onFailure { err ->
+                  snackbarHostState.showSnackbar(err.message ?: "Failed to save scanned JPG")
                 }
             }
           },

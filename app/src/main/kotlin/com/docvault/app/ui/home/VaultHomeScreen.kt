@@ -282,8 +282,11 @@ fun VaultHomeScreen(
         } else if (imported.size > 1) {
           snackbarHostState.showSnackbar("Saved ${imported.size} documents offline")
         }
-        if (imported.isNotEmpty() && settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
-          DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
+        if (imported.isNotEmpty()) {
+          container.cachedPhoneScanSummary = null
+          if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
+            DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
+          }
         }
       }
     }
@@ -307,6 +310,7 @@ fun VaultHomeScreen(
         }.onSuccess { doc ->
           editingDoc = doc
           editingIsNew = true
+          container.cachedPhoneScanSummary = null
           if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
             DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
           }

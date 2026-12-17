@@ -359,7 +359,7 @@ class AppUpdateManager(
   }
 
   fun canInstallPackages(): Boolean {
-    return Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+    return context.packageManager.canRequestPackageInstalls()
   }
 
   fun buildUnknownSourcesPermissionIntent(): Intent {

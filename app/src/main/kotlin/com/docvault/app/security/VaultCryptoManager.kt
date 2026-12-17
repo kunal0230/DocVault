@@ -51,7 +51,7 @@ class AndroidKeyStoreKeyProvider(
           .setKeySize(256)
           .setRandomizedEncryptionRequired(true)
 
-      if (preferStrongBox && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      if (preferStrongBox) {
         specBuilder.setIsStrongBoxBacked(true)
       }
 
@@ -80,8 +80,7 @@ class AndroidKeyStoreKeyProvider(
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
 
     fun hasStrongBox(pm: PackageManager): Boolean {
-      return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-        pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
+      return pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
     }
   }
 }

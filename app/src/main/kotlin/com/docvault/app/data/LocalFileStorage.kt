@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.util.LruCache
 import androidx.core.content.FileProvider
 import com.docvault.app.security.VaultCryptoManager
 import com.docvault.app.tools.OcrTextExtractor
@@ -153,6 +154,11 @@ class LocalFileStorage(
   private val toolsCacheDir: File
     get() = File(context.cacheDir, "tools_output").apply { mkdirs() }
 
+  private val thumbnailCache =
+    object : LruCache<String, ByteArray>(6 * 1024 * 1024) {
+      override fun sizeOf(key: String, value: ByteArray): Int = value.size.coerceAtLeast(1)
+    }
+
   fun resolveVaultFile(relativePath: String?): File? {
     if (relativePath.isNullOrBlank()) return null
     val file = File(context.filesDir, relativePath)
@@ -174,8 +180,14 @@ class LocalFileStorage(
 
   suspend fun readDecryptedThumbnailBytes(thumbnailPath: String?): ByteArray? =
     withContext(Dispatchers.IO) {
+      if (thumbnailPath.isNullOrBlank()) return@withContext null
+      thumbnailCache.get(thumbnailPath)?.let { return@withContext it }
       val thumbFile = resolveVaultFile(thumbnailPath) ?: return@withContext null
-      runCatching { crypto.decryptFileToBytes(thumbFile) }.getOrNull()
+      val bytes = runCatching { crypto.decryptFileToBytes(thumbFile) }.getOrNull()
+      if (bytes != null) {
+        thumbnailCache.put(thumbnailPath, bytes)
+      }
+      bytes
     }
 
   fun clearDecryptedSessionCache() {
@@ -183,6 +195,7 @@ class LocalFileStorage(
   }
 
   fun clearSensitiveTempCaches() {
+    thumbnailCache.evictAll()
     wipeDirContents(sessionCacheDir)
     wipeDirContents(shareCacheDir)
     wipeDirContents(cameraCacheDir)
@@ -435,8 +448,11 @@ class LocalFileStorage(
 
   suspend fun deleteFilesForDocument(localPath: String?, thumbnailPath: String?) =
     withContext(Dispatchers.IO) {
+      thumbnailPath?.let {
+        thumbnailCache.remove(it)
+        File(context.filesDir, it).delete()
+      }
       localPath?.let { File(context.filesDir, it).delete() }
-      thumbnailPath?.let { File(context.filesDir, it).delete() }
     }
 
   suspend fun getTotalVaultBytes(): Long =
@@ -512,6 +528,7 @@ class LocalFileStorage(
       } finally {
         if (thumbTmp.exists()) thumbTmp.delete()
       }
+      thumbnailCache.remove(thumbRelative)
       thumbRelative
     }.getOrNull()
   }
