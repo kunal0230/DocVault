@@ -82,6 +82,7 @@ import com.docvault.app.BuildConfig
 import com.docvault.app.data.VaultSettings
 import com.docvault.app.security.AndroidKeyStoreKeyProvider
 import com.docvault.app.sync.AuthOutcome
+import com.docvault.app.sync.DriveApiException
 import com.docvault.app.sync.DriveFileMetadata
 import com.docvault.app.sync.DriveSyncWorker
 import com.docvault.app.sync.SyncState
@@ -659,7 +660,11 @@ fun SettingsScreen(
       onDismiss = { showFolderPicker = false },
       onFolderSelected = { folder ->
         showFolderPicker = false
+        val previousFolderId = settings.driveFolderId
         scope.launch {
+          if (!previousFolderId.isNullOrBlank() && previousFolderId != folder.id) {
+            container.repository.detachDriveLinksForFolderSwitch()
+          }
           container.preferences.setDriveFolder(folder.id, folder.name)
           DriveSyncWorker.schedulePeriodicSync(
             context = activity,
@@ -1040,12 +1045,32 @@ private fun DriveFolderPickerDialog(
   var errorMsg by remember { mutableStateOf<String?>(null) }
   var showCreateFolder by remember { mutableStateOf(false) }
   var newFolderName by remember { mutableStateOf("DocVault") }
+  var liveToken by remember(accessToken) { mutableStateOf(accessToken) }
   val scope = rememberCoroutineScope()
+
+  suspend fun <T> withTokenRetry(block: suspend (String) -> T): T {
+    return try {
+      block(liveToken)
+    } catch (e: DriveApiException) {
+      if (e.statusCode == 401) {
+        container.authManager.invalidateToken(liveToken)
+        when (val refreshed = container.authManager.authorizeSilently()) {
+          is AuthOutcome.Authorized -> {
+            liveToken = refreshed.accessToken
+            block(refreshed.accessToken)
+          }
+          else -> throw e
+        }
+      } else {
+        throw e
+      }
+    }
+  }
 
   LaunchedEffect(currentParentId) {
     loading = true
     errorMsg = null
-    runCatching { container.driveClient.listFolders(accessToken, currentParentId) }
+    runCatching { withTokenRetry { tok -> container.driveClient.listFolders(tok, currentParentId) } }
       .onSuccess { folders = it }
       .onFailure { errorMsg = it.message ?: "Failed to load folders" }
     loading = false
@@ -1109,7 +1134,9 @@ private fun DriveFolderPickerDialog(
                 scope.launch {
                   loading = true
                   runCatching {
-                    container.driveClient.createFolder(accessToken, newFolderName, currentParentId)
+                    withTokenRetry { tok ->
+                      container.driveClient.createFolder(tok, newFolderName, currentParentId)
+                    }
                   }.onSuccess { created ->
                     showCreateFolder = false
                     onFolderSelected(created)

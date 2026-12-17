@@ -111,4 +111,28 @@ class GoogleDriveApiClientTest {
     assertEquals(401, caught?.statusCode)
     assertEquals("Invalid Credentials", caught?.message)
   }
+
+  @Test
+  fun uploadNewFileMultipart_handlesBlankOrMalformedMimeTypeSafely() = runTest {
+    server.enqueue(
+      MockResponse().setBody(
+        """{"id":"id_2","name":"Doc.bin","mimeType":"application/octet-stream","md5Checksum":"xyz"}""",
+      ),
+    )
+    val tmp = createTempFile("docvault_mime_", ".bin").toFile()
+    tmp.writeText("hello")
+    try {
+      val uploaded =
+        client.uploadNewFileMultipart(
+          accessToken = "tok",
+          folderId = "folder_abc",
+          fileName = "Doc.bin",
+          mimeType = "not-a-valid-mime",
+          file = tmp,
+        )
+      assertEquals("id_2", uploaded.id)
+    } finally {
+      tmp.delete()
+    }
+  }
 }

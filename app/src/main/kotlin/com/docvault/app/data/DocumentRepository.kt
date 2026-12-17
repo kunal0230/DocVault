@@ -757,6 +757,44 @@ class DocumentRepository(
     }
   }
 
+  suspend fun detachDocDriveLink(docId: String) {
+    dbMutex.withLock {
+      withContext(Dispatchers.IO) {
+        val cv =
+          ContentValues().apply {
+            putNull("drive_file_id")
+            putNull("drive_md5")
+            putNull("drive_modified_time_ms")
+            put("sync_status", SyncStatus.LOCAL_ONLY.name)
+            putNull("sync_error")
+          }
+        dbHelper.writableDatabase.update("documents", cv, "id = ?", arrayOf(docId))
+        val (docs, allTags) = loadSnapshotLocked()
+        _tags.value = allTags
+        _documents.value = docs
+      }
+    }
+  }
+
+  suspend fun detachDriveLinksForFolderSwitch() {
+    dbMutex.withLock {
+      withContext(Dispatchers.IO) {
+        val cv =
+          ContentValues().apply {
+            putNull("drive_file_id")
+            putNull("drive_md5")
+            putNull("drive_modified_time_ms")
+            put("sync_status", SyncStatus.LOCAL_ONLY.name)
+            putNull("sync_error")
+          }
+        dbHelper.writableDatabase.update("documents", cv, "is_deleted_locally = 0 AND drive_file_id IS NOT NULL", null)
+        val (docs, allTags) = loadSnapshotLocked()
+        _tags.value = allTags
+        _documents.value = docs
+      }
+    }
+  }
+
   suspend fun purgeDocumentCompletely(docId: String) {
     dbMutex.withLock {
       withContext(Dispatchers.IO) {

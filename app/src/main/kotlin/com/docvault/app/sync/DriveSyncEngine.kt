@@ -80,7 +80,9 @@ class DriveSyncEngine(
     return when (val auth = authManager.authorizeSilently()) {
       is AuthOutcome.Authorized -> syncWithToken(auth.accessToken)
       is AuthOutcome.NeedsResolution -> {
-        SyncState.NeedsAuth("Reconnect Google Drive in Settings").also { _syncState.value = it }
+        val msg = "Reconnect Google Drive in Settings"
+        preferences.recordSyncResult(System.currentTimeMillis(), null, msg)
+        SyncState.NeedsAuth(msg).also { _syncState.value = it }
       }
       is AuthOutcome.Error -> {
         SyncState.Error(auth.message).also { _syncState.value = it }
@@ -276,8 +278,13 @@ class DriveSyncEngine(
       }
     for (localDoc in docsNeedingMetadataSync) {
       val remoteFile = remoteById[localDoc.driveFileId]
+      if (remoteFile == null || remoteFile.trashed) {
+        // Remote file was removed from this Drive folder; keep local copy and upload cleanly below
+        repository.detachDocDriveLink(localDoc.id)
+        continue
+      }
       val updatedMeta =
-        if (remoteFile != null && remoteFile.name != localDoc.fileName) {
+        if (remoteFile.name != localDoc.fileName) {
           _syncState.value = SyncState.Syncing("Updating ${localDoc.title} on Drive…")
           driveClient.renameFile(token, localDoc.driveFileId!!, localDoc.fileName)
         } else {
@@ -286,8 +293,8 @@ class DriveSyncEngine(
       repository.markUploadedToDrive(
         docId = localDoc.id,
         driveFileId = localDoc.driveFileId!!,
-        driveMd5 = updatedMeta?.md5Checksum ?: localDoc.driveMd5,
-        driveModifiedTimeMs = updatedMeta?.modifiedTimeMs ?: localDoc.driveModifiedTimeMs,
+        driveMd5 = updatedMeta.md5Checksum ?: localDoc.driveMd5,
+        driveModifiedTimeMs = updatedMeta.modifiedTimeMs ?: localDoc.driveModifiedTimeMs,
       )
       manifestDirty = true
     }
@@ -295,7 +302,10 @@ class DriveSyncEngine(
     val docsToPush =
       repository.getAllDocumentsIncludingDeleted().filter {
         !it.isDeletedLocally &&
-          (it.driveFileId == null || it.syncStatus == SyncStatus.PENDING_UPLOAD || it.syncStatus == SyncStatus.LOCAL_ONLY)
+          (it.driveFileId == null ||
+            it.syncStatus == SyncStatus.PENDING_UPLOAD ||
+            it.syncStatus == SyncStatus.LOCAL_ONLY ||
+            (it.syncStatus == SyncStatus.ERROR && !it.localPath.isNullOrBlank()))
       }
 
     for (localDoc in docsToPush) {
@@ -316,13 +326,27 @@ class DriveSyncEngine(
               file = localFile,
             )
           } else {
-            driveClient.updateFileMultipart(
-              accessToken = token,
-              fileId = localDoc.driveFileId,
-              fileName = localDoc.fileName,
-              mimeType = localDoc.mimeType,
-              file = localFile,
-            )
+            try {
+              driveClient.updateFileMultipart(
+                accessToken = token,
+                fileId = localDoc.driveFileId,
+                fileName = localDoc.fileName,
+                mimeType = localDoc.mimeType,
+                file = localFile,
+              )
+            } catch (e: DriveApiException) {
+              if (e.statusCode == 404) {
+                driveClient.uploadNewFileMultipart(
+                  accessToken = token,
+                  folderId = folderId,
+                  fileName = localDoc.fileName,
+                  mimeType = localDoc.mimeType,
+                  file = localFile,
+                )
+              } else {
+                throw e
+              }
+            }
           }
         } finally {
           localFile.delete()
