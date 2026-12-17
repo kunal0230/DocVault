@@ -1,6 +1,7 @@
 package com.docvault.app.ui.profile
 
 import com.docvault.app.security.SecureClipboardHelper
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -58,8 +59,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -80,6 +79,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +91,10 @@ import com.docvault.app.AppContainer
 import com.docvault.app.profile.ProfileCategory
 import com.docvault.app.profile.ProfileFieldItem
 import com.docvault.app.profile.ProfileVerificationStatus
+import com.docvault.app.ui.components.DocVaultBottomBar
+import com.docvault.app.ui.components.DocVaultTab
+import com.docvault.app.ui.components.VaultSearchPill
+import com.docvault.app.ui.components.vaultCardBorder
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -106,6 +111,7 @@ fun ProfileScreen(
   val documents by container.repository.documents.collectAsState()
   val scope = rememberCoroutineScope()
   val snackbarHostState = remember { SnackbarHostState() }
+  val haptics = LocalHapticFeedback.current
 
   var searchQuery by remember { mutableStateOf("") }
   var selectedCategory by remember { mutableStateOf<ProfileCategory?>(null) }
@@ -114,6 +120,7 @@ fun ProfileScreen(
   var showAddFieldDialog by remember { mutableStateOf(false) }
 
   fun copyText(label: String, text: String, isSensitive: Boolean = true) {
+    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     SecureClipboardHelper.copy(activity, label, text, isSensitive = isSensitive)
   }
 
@@ -155,7 +162,7 @@ fun ProfileScreen(
       TopAppBar(
         title = {
           Column {
-            Text("Profile", fontWeight = FontWeight.SemiBold)
+            Text("Profile", style = MaterialTheme.typography.titleLarge)
             Text(
               text = "${fields.size} credentials • Tap any row to copy",
               style = MaterialTheme.typography.labelSmall,
@@ -197,81 +204,22 @@ fun ProfileScreen(
       )
     },
     bottomBar = {
-      NavigationBar {
-        NavigationBarItem(
-          selected = false,
-          onClick = onOpenVault,
-          icon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
-          label = { Text("Vault") },
-        )
-        NavigationBarItem(
-          selected = true,
-          onClick = {},
-          icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-          label = { Text("Profile") },
-        )
-        NavigationBarItem(
-          selected = false,
-          onClick = onOpenTools,
-          icon = { Icon(Icons.Rounded.Build, contentDescription = null) },
-          label = { Text("Tools") },
-        )
-      }
+      DocVaultBottomBar(
+        selectedTab = DocVaultTab.PROFILE,
+        onOpenVault = onOpenVault,
+        onOpenProfile = {},
+        onOpenTools = onOpenTools,
+      )
     },
   ) { innerPadding ->
     Column(
       modifier = Modifier.fillMaxSize().padding(innerPadding),
     ) {
-      // Compact search pill
-      Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .height(42.dp),
-      ) {
-        Row(
-          modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (searchQuery.isEmpty()) {
-              Text(
-                text = "Search credentials…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            BasicTextField(
-              value = searchQuery,
-              onValueChange = { searchQuery = it },
-              singleLine = true,
-              textStyle =
-                MaterialTheme.typography.bodyMedium.copy(
-                  color = MaterialTheme.colorScheme.onSurface,
-                ),
-              cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-              modifier = Modifier.fillMaxWidth(),
-            )
-          }
-          if (searchQuery.isNotEmpty()) {
-            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
-              Icon(Icons.Rounded.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
-            }
-          }
-        }
-      }
+      VaultSearchPill(
+        query = searchQuery,
+        onQueryChange = { searchQuery = it },
+        placeholder = "Search credentials…",
+      )
 
       // Single compact Category filter strip
       LazyRow(
@@ -364,7 +312,8 @@ fun ProfileScreen(
               Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                modifier = Modifier.fillMaxWidth().animateItem(),
               ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                   Row(verticalAlignment = Alignment.CenterVertically) {
@@ -461,6 +410,7 @@ fun ProfileScreen(
               category = category,
               fields = catFields,
               revealedIds = revealedIds,
+              modifier = Modifier.animateItem(),
               onToggleReveal = { id ->
                 revealedIds = if (id in revealedIds) revealedIds - id else revealedIds + id
               },
@@ -524,6 +474,7 @@ private fun GroupedProfileSection(
   category: ProfileCategory,
   fields: List<ProfileFieldItem>,
   revealedIds: Set<String>,
+  modifier: Modifier = Modifier,
   onToggleReveal: (String) -> Unit,
   onCopyField: (ProfileFieldItem) -> Unit,
   onCopyCategory: () -> Unit,
@@ -531,7 +482,7 @@ private fun GroupedProfileSection(
   onEditField: (ProfileFieldItem) -> Unit,
   onOpenSourceDoc: (String) -> Unit,
 ) {
-  Column {
+  Column(modifier = modifier) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -562,6 +513,7 @@ private fun GroupedProfileSection(
     Surface(
       shape = RoundedCornerShape(20.dp),
       color = MaterialTheme.colorScheme.surfaceContainerLow,
+      border = vaultCardBorder(),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column {

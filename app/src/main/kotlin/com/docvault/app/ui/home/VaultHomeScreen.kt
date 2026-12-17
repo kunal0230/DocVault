@@ -6,6 +6,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,8 +93,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -108,12 +114,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import coil.compose.AsyncImage
+import com.docvault.app.ui.components.DocVaultBottomBar
+import com.docvault.app.ui.components.DocVaultTab
+import com.docvault.app.ui.components.SheetOptionRow
+import com.docvault.app.ui.components.VaultSearchPill
+import com.docvault.app.ui.components.vaultCardBorder
 import com.docvault.app.AppContainer
 import com.docvault.app.data.DocCategory
 import com.docvault.app.data.DocumentClassifier
@@ -164,6 +177,7 @@ fun VaultHomeScreen(
 
   val scope = rememberCoroutineScope()
   val snackbarHostState = remember { SnackbarHostState() }
+  val haptics = LocalHapticFeedback.current
 
   var searchQuery by remember { mutableStateOf("") }
   var selectedFilter by remember { mutableStateOf(FILTER_ALL) }
@@ -427,12 +441,12 @@ fun VaultHomeScreen(
         TopAppBar(
           title = {
             Column {
-              Text("DocVault", fontWeight = FontWeight.SemiBold)
+              Text("DocVault", style = MaterialTheme.typography.titleLarge)
               val statusLabel =
                 when {
                   syncState is SyncState.Syncing -> (syncState as SyncState.Syncing).message
                   settings.driveFolderId.isNullOrBlank() ->
-                    "${documents.size} offline • Connect Google Drive"
+                    "${documents.size} offline • Encrypted vault"
                   !settings.lastSyncError.isNullOrBlank() ->
                     "${documents.size} offline • Sync issue"
                   else ->
@@ -490,26 +504,12 @@ fun VaultHomeScreen(
     },
     bottomBar = {
       if (!isMultiSelect) {
-        NavigationBar {
-          NavigationBarItem(
-            selected = true,
-            onClick = {},
-            icon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
-            label = { Text("Vault") },
-          )
-          NavigationBarItem(
-            selected = false,
-            onClick = onOpenProfile,
-            icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-            label = { Text("Profile") },
-          )
-          NavigationBarItem(
-            selected = false,
-            onClick = onOpenTools,
-            icon = { Icon(Icons.Rounded.Build, contentDescription = null) },
-            label = { Text("Tools") },
-          )
-        }
+        DocVaultBottomBar(
+          selectedTab = DocVaultTab.VAULT,
+          onOpenVault = {},
+          onOpenProfile = onOpenProfile,
+          onOpenTools = onOpenTools,
+        )
       }
     },
   ) { innerPadding ->
@@ -523,93 +523,50 @@ fun VaultHomeScreen(
         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
       }
 
-      Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .height(44.dp),
+      VaultSearchPill(
+        query = searchQuery,
+        onQueryChange = { searchQuery = it },
+        placeholder = "Search docs, IDs, tags…",
       ) {
-        Row(
-          modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 4.dp),
-          verticalAlignment = Alignment.CenterVertically,
+        IconButton(
+          onClick = { showTagFilters = !showTagFilters },
+          modifier = Modifier.size(34.dp),
         ) {
           Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            imageVector = Icons.Rounded.Tune,
+            contentDescription = "Filter by tags",
+            tint =
+              if (showTagFilters || selectedTagIds.isNotEmpty()) MaterialTheme.colorScheme.primary
+              else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
           )
-          Spacer(modifier = Modifier.width(8.dp))
-          Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (searchQuery.isEmpty()) {
-              Text(
-                text = "Search docs, IDs, tags…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            BasicTextField(
-              value = searchQuery,
-              onValueChange = { searchQuery = it },
-              singleLine = true,
-              textStyle =
-                MaterialTheme.typography.bodyMedium.copy(
-                  color = MaterialTheme.colorScheme.onSurface,
-                ),
-              cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-              modifier = Modifier.fillMaxWidth(),
-            )
-          }
-          if (searchQuery.isNotEmpty()) {
-            IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(34.dp)) {
-              Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
-            }
-          }
-          IconButton(
-            onClick = { showTagFilters = !showTagFilters },
-            modifier = Modifier.size(36.dp),
-          ) {
+        }
+        Box {
+          IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(34.dp)) {
             Icon(
-              imageVector = Icons.Rounded.Tune,
-              contentDescription = "Filter by tags",
-              tint =
-                if (showTagFilters || selectedTagIds.isNotEmpty()) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+              imageVector = Icons.AutoMirrored.Rounded.Sort,
+              contentDescription = "Sort documents",
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.size(18.dp),
             )
           }
-          Box {
-            IconButton(onClick = { sortMenuExpanded = true }, modifier = Modifier.size(36.dp)) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Sort,
-                contentDescription = "Sort documents",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+          DropdownMenu(
+            expanded = sortMenuExpanded,
+            onDismissRequest = { sortMenuExpanded = false },
+          ) {
+            SortOption.entries.forEach { option ->
+              DropdownMenuItem(
+                text = { Text(option.label) },
+                leadingIcon = {
+                  if (sortOption == option) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+                  }
+                },
+                onClick = {
+                  sortOption = option
+                  sortMenuExpanded = false
+                },
               )
-            }
-            DropdownMenu(
-              expanded = sortMenuExpanded,
-              onDismissRequest = { sortMenuExpanded = false },
-            ) {
-              SortOption.entries.forEach { option ->
-                DropdownMenuItem(
-                  text = { Text(option.label) },
-                  leadingIcon = {
-                    if (sortOption == option) {
-                      Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                    }
-                  },
-                  onClick = {
-                    sortOption = option
-                    sortMenuExpanded = false
-                  },
-                )
-              }
             }
           }
         }
@@ -664,8 +621,12 @@ fun VaultHomeScreen(
         }
       }
 
-      // Multi-tag filter strip (shown when toggled or when tag filters are active)
-      if (showTagFilters || selectedTagIds.isNotEmpty()) {
+      // Multi-tag filter strip (glides open/closed smoothly)
+      AnimatedVisibility(
+        visible = showTagFilters || selectedTagIds.isNotEmpty(),
+        enter = expandVertically(tween(180)) + fadeIn(tween(160)),
+        exit = shrinkVertically(tween(150)) + fadeOut(tween(120)),
+      ) {
         LazyRow(
           contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -736,114 +697,129 @@ fun VaultHomeScreen(
             }
           }
         }
-      } else if (settings.viewAsGrid) {
-        LazyVerticalGrid(
-          columns = GridCells.Fixed(2),
-          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.fillMaxSize(),
-        ) {
-          items(filteredDocs, key = { it.id }) { doc ->
-            DocumentGridCard(
-              doc = doc,
-              fileStorage = container.fileStorage,
-              isSelected = doc.id in selectedDocIds,
-              onClick = {
-                if (isMultiSelect) {
-                  selectedDocIds =
-                    if (doc.id in selectedDocIds) selectedDocIds - doc.id else selectedDocIds + doc.id
-                } else {
-                  onOpenDocument(doc.id)
-                }
-              },
-              onLongClick = {
-                selectedDocIds = selectedDocIds + doc.id
-              },
-              onPrint = {
-                scope.launch {
-                  container.lockManager.suppressNextBackgroundLock()
-                  PrintAndShareHelper.printDocument(activity, doc, container.fileStorage)
-                }
-              },
-              onShare = {
-                smartShareDoc = doc
-              },
-            )
-          }
-        }
       } else {
-        LazyColumn(
-          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.fillMaxSize(),
-        ) {
-          if (pinnedDocs.isNotEmpty() && selectedFilter == FILTER_ALL && selectedTagIds.isEmpty() && searchQuery.isBlank()) {
-            item(key = "quick_access_header") {
-              Text(
-                text = "Quick Show",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-              )
-              LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(pinnedDocs, key = { "pin_${it.id}" }) { doc ->
-                  QuickAccessCard(
-                    doc = doc,
-                    fileStorage = container.fileStorage,
-                    onClick = { onOpenDocument(doc.id) },
+        Crossfade(
+          targetState = settings.viewAsGrid,
+          animationSpec = tween(180),
+          label = "vault_layout_mode",
+          modifier = Modifier.weight(1f),
+        ) { isGrid ->
+          if (isGrid) {
+            LazyVerticalGrid(
+              columns = GridCells.Fixed(2),
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier.fillMaxSize(),
+            ) {
+              items(filteredDocs, key = { it.id }) { doc ->
+                DocumentGridCard(
+                  doc = doc,
+                  fileStorage = container.fileStorage,
+                  isSelected = doc.id in selectedDocIds,
+                  modifier = Modifier.animateItem(),
+                  onClick = {
+                    if (isMultiSelect) {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      selectedDocIds =
+                        if (doc.id in selectedDocIds) selectedDocIds - doc.id else selectedDocIds + doc.id
+                    } else {
+                      onOpenDocument(doc.id)
+                    }
+                  },
+                  onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    selectedDocIds = selectedDocIds + doc.id
+                  },
+                  onPrint = {
+                    scope.launch {
+                      container.lockManager.suppressNextBackgroundLock()
+                      PrintAndShareHelper.printDocument(activity, doc, container.fileStorage)
+                    }
+                  },
+                  onShare = {
+                    smartShareDoc = doc
+                  },
+                )
+              }
+            }
+          } else {
+            LazyColumn(
+              contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier.fillMaxSize(),
+            ) {
+              if (pinnedDocs.isNotEmpty() && selectedFilter == FILTER_ALL && selectedTagIds.isEmpty() && searchQuery.isBlank()) {
+                item(key = "quick_access_header") {
+                  Text(
+                    text = "Quick Show",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                  )
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(pinnedDocs, key = { "pin_${it.id}" }) { doc ->
+                      QuickAccessCard(
+                        doc = doc,
+                        fileStorage = container.fileStorage,
+                        onClick = { onOpenDocument(doc.id) },
+                      )
+                    }
+                  }
+                  Spacer(modifier = Modifier.height(8.dp))
+                  Text(
+                    text = "All Documents",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
                   )
                 }
               }
-              Spacer(modifier = Modifier.height(6.dp))
-              Text(
-                text = "All Documents",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-              )
-            }
-          }
 
-          items(filteredDocs, key = { it.id }) { doc ->
-            DocumentListCard(
-              doc = doc,
-              fileStorage = container.fileStorage,
-              isSelected = doc.id in selectedDocIds,
-              onClick = {
-                if (isMultiSelect) {
-                  selectedDocIds =
-                    if (doc.id in selectedDocIds) selectedDocIds - doc.id else selectedDocIds + doc.id
-                } else {
-                  onOpenDocument(doc.id)
-                }
-              },
-              onLongClick = {
-                selectedDocIds = selectedDocIds + doc.id
-              },
-              onPrint = {
-                scope.launch {
-                  container.lockManager.suppressNextBackgroundLock()
-                  PrintAndShareHelper.printDocument(activity, doc, container.fileStorage)
-                }
-              },
-              onShare = {
-                smartShareDoc = doc
-              },
-              onToggleFavorite = {
-                scope.launch {
-                  container.repository.toggleFavorite(doc.id)
-                  if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
-                    DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
-                  }
-                }
-              },
-              onEdit = {
-                editingDoc = doc
-                editingIsNew = false
-              },
-              onDelete = { confirmDeleteDocs = listOf(doc) },
-            )
+              items(filteredDocs, key = { it.id }) { doc ->
+                DocumentListCard(
+                  doc = doc,
+                  fileStorage = container.fileStorage,
+                  isSelected = doc.id in selectedDocIds,
+                  modifier = Modifier.animateItem(),
+                  onClick = {
+                    if (isMultiSelect) {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      selectedDocIds =
+                        if (doc.id in selectedDocIds) selectedDocIds - doc.id else selectedDocIds + doc.id
+                    } else {
+                      onOpenDocument(doc.id)
+                    }
+                  },
+                  onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    selectedDocIds = selectedDocIds + doc.id
+                  },
+                  onPrint = {
+                    scope.launch {
+                      container.lockManager.suppressNextBackgroundLock()
+                      PrintAndShareHelper.printDocument(activity, doc, container.fileStorage)
+                    }
+                  },
+                  onShare = {
+                    smartShareDoc = doc
+                  },
+                  onToggleFavorite = {
+                    scope.launch {
+                      container.repository.toggleFavorite(doc.id)
+                      if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
+                        DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
+                      }
+                    }
+                  },
+                  onEdit = {
+                    editingDoc = doc
+                    editingIsNew = false
+                  },
+                  onDelete = { confirmDeleteDocs = listOf(doc) },
+                )
+              }
+            }
           }
         }
       }
@@ -854,80 +830,60 @@ fun VaultHomeScreen(
     ModalBottomSheet(onDismissRequest = { showAddSheet = false }) {
       Column(modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
         Text(
-          text = "Add Important Document",
+          text = "Add to DocVault",
           style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+          modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
         )
-        ListItem(
-          headlineContent = { Text("Smart Document Scanner") },
-          supportingContent = { Text("Edge detection, perspective crop, filters & multi-page PDF") },
-          leadingContent = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
-          modifier =
-            Modifier.combinedClickable(
-              onClick = {
-                showAddSheet = false
-                launchSmartScanner()
-              },
-            ),
-        )
-        ListItem(
-          headlineContent = { Text("Quick Camera Photo") },
-          supportingContent = { Text("Take a direct photo without scanner processing") },
-          leadingContent = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
-          modifier =
-            Modifier.combinedClickable(
-              onClick = {
-                showAddSheet = false
-                launchQuickCameraCapture()
-              },
-            ),
-        )
-        ListItem(
-          headlineContent = { Text("Import PDF or Image") },
-          supportingContent = { Text("Pick one or multiple files from your phone") },
-          leadingContent = { Icon(Icons.Rounded.UploadFile, contentDescription = null) },
-          modifier =
-            Modifier.combinedClickable(
-              onClick = {
-                showAddSheet = false
-                container.lockManager.suppressNextBackgroundLock()
-                importDocsLauncher.launch(arrayOf("application/pdf", "image/*"))
-              },
-            ),
-        )
-        ListItem(
-          headlineContent = { Text("Find Documents on Phone") },
-          supportingContent = { Text("Scan folders & gallery to suggest IDs, PDFs and bills") },
-          leadingContent = { Icon(Icons.Rounded.FindInPage, contentDescription = null) },
-          modifier =
-            Modifier.combinedClickable(
-              onClick = {
-                showAddSheet = false
-                showPhoneScanSheet = true
-              },
-            ),
-        )
-        ListItem(
-          headlineContent = {
-            Text(
-              if (settings.driveFolderId.isNullOrBlank()) "Connect Google Drive Folder"
-              else "Sync from Google Drive",
-            )
+        SheetOptionRow(
+          icon = Icons.Rounded.DocumentScanner,
+          title = "Smart Document Scanner",
+          subtitle = "Edge detection, perspective crop, filters & multi-page PDF",
+          highlighted = true,
+          onClick = {
+            showAddSheet = false
+            launchSmartScanner()
           },
-          supportingContent = {
-            Text(
-              if (settings.driveFolderId.isNullOrBlank()) "Download files uploaded to Drive for offline use"
-              else "Pull new files from '${settings.driveFolderName}'",
-            )
+        )
+        SheetOptionRow(
+          icon = Icons.Rounded.CameraAlt,
+          title = "Quick Camera Photo",
+          subtitle = "Take a direct photo without scanner processing",
+          onClick = {
+            showAddSheet = false
+            launchQuickCameraCapture()
           },
-          leadingContent = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-          modifier =
-            Modifier.combinedClickable(
-              onClick = {
-                showAddSheet = false
-                triggerSyncNow()
-              },
-            ),
+        )
+        SheetOptionRow(
+          icon = Icons.Rounded.UploadFile,
+          title = "Import PDF or Image",
+          subtitle = "Pick one or multiple files from your phone",
+          onClick = {
+            showAddSheet = false
+            container.lockManager.suppressNextBackgroundLock()
+            importDocsLauncher.launch(arrayOf("application/pdf", "image/*"))
+          },
+        )
+        SheetOptionRow(
+          icon = Icons.Rounded.FindInPage,
+          title = "Find Documents on Phone",
+          subtitle = "Scan folders & gallery to suggest IDs, PDFs and bills",
+          onClick = {
+            showAddSheet = false
+            showPhoneScanSheet = true
+          },
+        )
+        SheetOptionRow(
+          icon = Icons.Rounded.FolderOpen,
+          title =
+            if (settings.driveFolderId.isNullOrBlank()) "Connect Google Drive Folder"
+            else "Sync from Google Drive",
+          subtitle =
+            if (settings.driveFolderId.isNullOrBlank()) "Download files uploaded to Drive for offline use"
+            else "Pull new files from '${settings.driveFolderName}'",
+          onClick = {
+            showAddSheet = false
+            triggerSyncNow()
+          },
         )
       }
     }
@@ -1133,8 +1089,10 @@ private fun QuickAccessCard(
 ) {
   Card(
     onClick = onClick,
-    modifier = Modifier.width(140.dp),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    shape = RoundedCornerShape(16.dp),
+    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+    modifier = Modifier.width(142.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.8f)),
   ) {
     Column(modifier = Modifier.padding(10.dp)) {
       DocumentThumbnail(
@@ -1172,6 +1130,7 @@ private fun DocumentListCard(
   doc: DocumentItem,
   fileStorage: com.docvault.app.data.LocalFileStorage,
   isSelected: Boolean,
+  modifier: Modifier = Modifier,
   onClick: () -> Unit,
   onLongClick: () -> Unit,
   onPrint: () -> Unit,
@@ -1183,17 +1142,12 @@ private fun DocumentListCard(
   var menuExpanded by remember { mutableStateOf(false) }
 
   Card(
+    shape = RoundedCornerShape(18.dp),
+    border = vaultCardBorder(selected = isSelected),
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp))
-        .then(
-          if (isSelected) {
-            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
-          } else {
-            Modifier
-          },
-        )
+        .clip(RoundedCornerShape(18.dp))
         .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     colors =
       CardDefaults.cardColors(
@@ -1203,7 +1157,7 @@ private fun DocumentListCard(
       ),
   ) {
     Row(
-      modifier = Modifier.padding(10.dp),
+      modifier = Modifier.padding(12.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Box {
@@ -1212,8 +1166,9 @@ private fun DocumentListCard(
           fileStorage = fileStorage,
           modifier =
             Modifier
-              .size(56.dp)
-              .clip(RoundedCornerShape(10.dp)),
+              .size(58.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
         )
         if (isSelected) {
           Icon(
@@ -1350,25 +1305,26 @@ private fun DocumentGridCard(
   doc: DocumentItem,
   fileStorage: com.docvault.app.data.LocalFileStorage,
   isSelected: Boolean,
+  modifier: Modifier = Modifier,
   onClick: () -> Unit,
   onLongClick: () -> Unit,
   onPrint: () -> Unit,
   onShare: () -> Unit,
 ) {
   Card(
+    shape = RoundedCornerShape(18.dp),
+    border = vaultCardBorder(selected = isSelected),
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp))
-        .then(
-          if (isSelected) {
-            Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
-          } else {
-            Modifier
-          },
-        )
+        .clip(RoundedCornerShape(18.dp))
         .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    colors =
+      CardDefaults.cardColors(
+        containerColor =
+          if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+          else MaterialTheme.colorScheme.surfaceContainerLow,
+      ),
   ) {
     Column(modifier = Modifier.padding(10.dp)) {
       Box {
@@ -1379,7 +1335,8 @@ private fun DocumentGridCard(
             Modifier
               .fillMaxWidth()
               .aspectRatio(1.25f)
-              .clip(RoundedCornerShape(10.dp)),
+              .clip(RoundedCornerShape(12.dp))
+              .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
         )
         if (doc.isPdf) {
           Surface(
@@ -1392,6 +1349,27 @@ private fun DocumentGridCard(
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onErrorContainer,
               modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+          }
+        }
+        if (isSelected) {
+          Icon(
+            imageVector = Icons.Rounded.CheckCircle,
+            contentDescription = "Selected",
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp),
+          )
+        } else if (doc.isFavorite) {
+          Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Star,
+              contentDescription = "Pinned",
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.padding(3.dp).size(14.dp),
             )
           }
         }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -49,8 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -81,8 +81,11 @@ import com.docvault.app.sync.DriveSyncWorker
 import com.docvault.app.tools.PageRangeParser
 import com.docvault.app.tools.SmartScanOutput
 import com.docvault.app.tools.SmartScannerHelper
+import com.docvault.app.ui.components.DocVaultBottomBar
+import com.docvault.app.ui.components.DocVaultTab
 import com.docvault.app.ui.components.EditDocumentDialog
 import com.docvault.app.ui.components.PhoneScanSheet
+import com.docvault.app.ui.components.vaultCardBorder
 import com.docvault.app.util.PrintAndShareHelper
 import kotlinx.coroutines.launch
 import java.io.File
@@ -200,9 +203,9 @@ fun ToolsScreen(
       TopAppBar(
         title = {
           Column {
-            Text("Document Tools", fontWeight = FontWeight.SemiBold)
+            Text("Document Tools", style = MaterialTheme.typography.titleLarge)
             Text(
-              text = "Scan, convert, compress & protect offline",
+              text = "Scan, convert, combine & protect offline",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -216,26 +219,12 @@ fun ToolsScreen(
       )
     },
     bottomBar = {
-      NavigationBar {
-        NavigationBarItem(
-          selected = false,
-          onClick = onOpenVault,
-          icon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
-          label = { Text("Vault") },
-        )
-        NavigationBarItem(
-          selected = false,
-          onClick = onOpenProfile,
-          icon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-          label = { Text("Profile") },
-        )
-        NavigationBarItem(
-          selected = true,
-          onClick = {},
-          icon = { Icon(Icons.Rounded.Build, contentDescription = null) },
-          label = { Text("Tools") },
-        )
-      }
+      DocVaultBottomBar(
+        selectedTab = DocVaultTab.TOOLS,
+        onOpenVault = onOpenVault,
+        onOpenProfile = onOpenProfile,
+        onOpenTools = {},
+      )
     },
   ) { innerPadding ->
     Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
@@ -247,6 +236,8 @@ fun ToolsScreen(
         item {
           Card(
             onClick = { launchSmartScanner() },
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
           ) {
             Row(
@@ -359,7 +350,10 @@ fun ToolsScreen(
               ),
         ) {
           Box(contentAlignment = Alignment.Center) {
-            Card {
+            Card(
+              shape = RoundedCornerShape(20.dp),
+              border = vaultCardBorder(),
+            ) {
               Row(
                 modifier = Modifier.padding(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -977,6 +971,8 @@ private fun ToolActionCard(
 ) {
   Card(
     onClick = onClick,
+    shape = RoundedCornerShape(18.dp),
+    border = vaultCardBorder(),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
   ) {
     Row(
@@ -1004,6 +1000,13 @@ private fun ToolActionCard(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
+      Spacer(modifier = Modifier.width(8.dp))
+      Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        modifier = Modifier.size(20.dp),
+      )
     }
   }
 }

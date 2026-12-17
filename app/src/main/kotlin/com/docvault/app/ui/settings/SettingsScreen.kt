@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -87,6 +88,7 @@ import com.docvault.app.sync.DriveFileMetadata
 import com.docvault.app.sync.DriveSyncWorker
 import com.docvault.app.sync.SyncState
 import com.docvault.app.tools.ZipExportHelper
+import com.docvault.app.ui.components.vaultCardBorder
 import com.docvault.app.update.AppUpdateInfo
 import com.docvault.app.update.UpdateCheckResult
 import com.docvault.app.util.PrintAndShareHelper
@@ -240,7 +242,7 @@ fun SettingsScreen(
     snackbarHost = { SnackbarHost(snackbarHostState) },
     topBar = {
       TopAppBar(
-        title = { Text("Settings & Sync") },
+        title = { Text("Settings & Sync", style = MaterialTheme.typography.titleLarge) },
         navigationIcon = {
           IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -259,7 +261,11 @@ fun SettingsScreen(
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       // Google Drive Sync Card
-      Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        border = vaultCardBorder(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+      ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.CloudSync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -420,7 +426,11 @@ fun SettingsScreen(
       }
 
       // Security & App Lock Card
-      Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        border = vaultCardBorder(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+      ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -535,7 +545,11 @@ fun SettingsScreen(
       }
 
       // Offline Storage Card
-      Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        border = vaultCardBorder(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+      ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -572,7 +586,11 @@ fun SettingsScreen(
       }
 
       // App Updates Card
-      Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+      Card(
+        shape = RoundedCornerShape(20.dp),
+        border = vaultCardBorder(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+      ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
