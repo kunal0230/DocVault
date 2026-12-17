@@ -1,6 +1,8 @@
 package com.docvault.app.ui.settings
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -44,6 +47,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -59,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,6 +76,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.docvault.app.AppContainer
+import com.docvault.app.BuildConfig
 import com.docvault.app.data.VaultSettings
 import com.docvault.app.security.AndroidKeyStoreKeyProvider
 import com.docvault.app.sync.AuthOutcome
@@ -78,6 +84,8 @@ import com.docvault.app.sync.DriveFileMetadata
 import com.docvault.app.sync.DriveSyncWorker
 import com.docvault.app.sync.SyncState
 import com.docvault.app.tools.ZipExportHelper
+import com.docvault.app.update.AppUpdateInfo
+import com.docvault.app.update.UpdateCheckResult
 import com.docvault.app.util.PrintAndShareHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -110,6 +118,27 @@ fun SettingsScreen(
   var showZipPasswordDialog by remember { mutableStateOf(false) }
   var exportingZip by remember { mutableStateOf(false) }
   var readyBackupZip by remember { mutableStateOf<File?>(null) }
+
+  var checkingUpdates by remember { mutableStateOf(false) }
+  var updateStatusText by remember { mutableStateOf<String?>(null) }
+  var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+  var downloadingUpdate by remember { mutableStateOf(false) }
+  var downloadProgressPct by remember { mutableIntStateOf(0) }
+  var pendingInstallApk by remember { mutableStateOf<File?>(null) }
+
+  val unknownSourcesLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      val apk = pendingInstallApk
+      if (apk != null && apk.exists() && container.updateManager.canInstallPackages()) {
+        pendingInstallApk = null
+        container.lockManager.suppressNextBackgroundLock()
+        container.updateManager.launchApkInstaller(activity, apk)
+      } else if (apk != null) {
+        scope.launch {
+          snackbarHostState.showSnackbar("Enable 'Allow from this source' and tap Install again")
+        }
+      }
+    }
 
   val saveZipDocumentLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -526,6 +555,66 @@ fun SettingsScreen(
           }
         }
       }
+
+      // App Updates Card
+      Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("App Updates", style = MaterialTheme.typography.titleMedium)
+          }
+          Text(
+            text = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          Text(
+            text = "Updates install directly over this app without losing your encrypted documents, tags, or Smart Profile.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          if (!updateStatusText.isNullOrBlank()) {
+            Text(
+              text = updateStatusText!!,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          OutlinedButton(
+            enabled = !checkingUpdates && !downloadingUpdate,
+            onClick = {
+              checkingUpdates = true
+              updateStatusText = null
+              scope.launch {
+                when (val result = container.updateManager.checkForUpdate()) {
+                  is UpdateCheckResult.UpdateAvailable -> {
+                    availableUpdate = result.info
+                    updateStatusText = "New update ready: ${result.info.versionTag}"
+                  }
+                  is UpdateCheckResult.UpToDate -> {
+                    updateStatusText = "You are on the latest version (v${result.currentVersion})"
+                  }
+                  is UpdateCheckResult.Error -> {
+                    updateStatusText = result.message
+                  }
+                }
+                checkingUpdates = false
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            if (checkingUpdates) {
+              CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+              Spacer(modifier = Modifier.width(8.dp))
+              Text("Checking GitHub Releases…")
+            } else {
+              Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Check for Updates")
+            }
+          }
+        }
+      }
     }
   }
 
@@ -683,6 +772,119 @@ fun SettingsScreen(
           },
         ) {
           Text("Discard")
+        }
+      },
+    )
+  }
+
+  availableUpdate?.let { update ->
+    AlertDialog(
+      onDismissRequest = { if (!downloadingUpdate) availableUpdate = null },
+      title = { Text("Update Available: ${update.versionTag}") },
+      text = {
+        Column(
+          modifier = Modifier.verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          if (update.apkSizeBytes > 0) {
+            val sizeStr = Formatter.formatShortFileSize(activity, update.apkSizeBytes)
+            Text(
+              text = "${update.apkFileName ?: "DocVault update APK"} ($sizeStr)",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          if (update.releaseNotes.isNotBlank()) {
+            Text(
+              text = update.releaseNotes,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          } else {
+            Text(
+              text = "Includes bug fixes and improvements. Your local encrypted documents stay untouched.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          if (downloadingUpdate) {
+            Spacer(modifier = Modifier.height(4.dp))
+            LinearProgressIndicator(
+              progress = { (downloadProgressPct / 100f).coerceIn(0f, 1f) },
+              modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+              text = "Downloading & verifying signature… $downloadProgressPct%",
+              style = MaterialTheme.typography.labelSmall,
+            )
+          }
+        }
+      },
+      confirmButton = {
+        if (update.apkDownloadUrl != null) {
+          Button(
+            enabled = !downloadingUpdate,
+            onClick = {
+              downloadingUpdate = true
+              downloadProgressPct = 0
+              scope.launch {
+                runCatching {
+                  container.updateManager.downloadAndVerifyApk(
+                    downloadUrl = update.apkDownloadUrl,
+                    onProgress = { pct -> downloadProgressPct = pct },
+                  )
+                }.onSuccess { apkFile ->
+                  downloadingUpdate = false
+                  availableUpdate = null
+                  if (container.updateManager.canInstallPackages()) {
+                    container.lockManager.suppressNextBackgroundLock()
+                    container.updateManager.launchApkInstaller(activity, apkFile)
+                  } else {
+                    pendingInstallApk = apkFile
+                    container.lockManager.suppressNextBackgroundLock()
+                    unknownSourcesLauncher.launch(
+                      container.updateManager.buildUnknownSourcesPermissionIntent(),
+                    )
+                  }
+                }.onFailure { err ->
+                  downloadingUpdate = false
+                  snackbarHostState.showSnackbar(err.message ?: "Update download failed")
+                }
+              }
+            },
+          ) {
+            Text(if (downloadingUpdate) "Downloading…" else "Download & Install")
+          }
+        } else {
+          Button(
+            onClick = {
+              availableUpdate = null
+              container.lockManager.suppressNextBackgroundLock()
+              activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releasePageUrl)))
+            },
+          ) {
+            Text("Open Release")
+          }
+        }
+      },
+      dismissButton = {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (update.apkDownloadUrl != null && !downloadingUpdate) {
+            TextButton(
+              onClick = {
+                container.lockManager.suppressNextBackgroundLock()
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releasePageUrl)))
+              },
+            ) {
+              Text("Notes")
+            }
+          }
+          TextButton(
+            enabled = !downloadingUpdate,
+            onClick = { availableUpdate = null },
+          ) {
+            Text("Later")
+          }
         }
       },
     )

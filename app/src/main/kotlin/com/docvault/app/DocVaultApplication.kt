@@ -15,6 +15,7 @@ import com.docvault.app.sync.DriveSyncWorker
 import com.docvault.app.sync.GoogleDriveApiClient
 import com.docvault.app.sync.GoogleDriveAuthManager
 import com.docvault.app.tools.DocumentToolsEngine
+import com.docvault.app.update.AppUpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,7 @@ class AppContainer(application: Application) {
   val driveClient = GoogleDriveApiClient()
   val syncEngine = DriveSyncEngine(repository, preferences, authManager, driveClient)
   val toolsEngine = DocumentToolsEngine(application)
+  val updateManager = AppUpdateManager(application)
 }
 
 class DocVaultApplication : Application() {
@@ -58,6 +60,7 @@ class DocVaultApplication : Application() {
     appScope.launch {
       // Wipe any leftover ephemeral decrypted files before running startup migration/refresh
       container.fileStorage.clearDecryptedSessionCache()
+      container.updateManager.clearOldUpdateApks()
       container.fileStorage.migratePlaintextFilesToEncrypted()
       container.repository.encryptLegacyPlaintextDatabaseRows()
       container.profileRepository.encryptLegacyRows()
