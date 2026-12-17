@@ -289,6 +289,59 @@ class DocumentRepository(
     )
   }
 
+  suspend fun importPhoneFileOrUri(
+    file: File?,
+    contentUri: Uri?,
+    displayName: String,
+    mimeType: String,
+  ): DocumentItem {
+    if (file != null && file.exists() && file.canRead()) {
+      val docId = UUID.randomUUID().toString()
+      val stored = fileStorage.importFromFile(docId, file, mimeType, displayName)
+      val now = System.currentTimeMillis()
+      val rawTitle = DocumentNameHelper.smartTitleFromFileName(displayName)
+      val classified =
+        DocumentClassifier.classify(
+          title = rawTitle,
+          fileName = displayName,
+          extractedText = stored.extractedText,
+          notes = "",
+        )
+      val title = classified.suggestedTitle ?: rawTitle
+      val resolvedTagIds = resolveOrCreateTagIds(classified.suggestedTags)
+      val item =
+        DocumentItem(
+          id = docId,
+          title = title,
+          fileName = DocumentNameHelper.sanitizeFileName(title, stored.mimeType),
+          mimeType = stored.mimeType,
+          category = classified.category,
+          extractedText = stored.extractedText,
+          localPath = stored.relativePath,
+          thumbnailPath = stored.thumbnailRelativePath,
+          fileSizeBytes = stored.fileSizeBytes,
+          sha256 = stored.sha256,
+          docNumber = classified.extractedDocNumber,
+          notes = "",
+          isFavorite = false,
+          isSensitive = classified.isLikelySensitive,
+          driveFileId = null,
+          driveMd5 = null,
+          driveModifiedTimeMs = null,
+          syncStatus = SyncStatus.PENDING_UPLOAD,
+          syncError = null,
+          createdAtMs = now,
+          updatedAtMs = now,
+        )
+      insertOrReplaceDocument(item, resolvedTagIds)
+      return getDocumentById(docId) ?: item
+    }
+    if (contentUri != null) {
+      return importFromUri(contentUri)
+    }
+    error("Cannot read $displayName")
+  }
+
   suspend fun importGeneratedFile(
     sourceFile: File,
     title: String,

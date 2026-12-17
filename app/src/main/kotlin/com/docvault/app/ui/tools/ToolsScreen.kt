@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Merge
@@ -80,6 +81,7 @@ import com.docvault.app.tools.PageRangeParser
 import com.docvault.app.tools.SmartScanOutput
 import com.docvault.app.tools.SmartScannerHelper
 import com.docvault.app.ui.components.EditDocumentDialog
+import com.docvault.app.ui.components.PhoneScanSheet
 import com.docvault.app.util.PrintAndShareHelper
 import kotlinx.coroutines.launch
 import java.io.File
@@ -110,6 +112,7 @@ fun ToolsScreen(
   val snackbarHostState = remember { SnackbarHostState() }
 
   var activeTool by remember { mutableStateOf<ActiveTool?>(null) }
+  var showPhoneScanSheet by remember { mutableStateOf(false) }
   var pendingScanOutput by remember { mutableStateOf<SmartScanOutput?>(null) }
   var editingDoc by remember { mutableStateOf<DocumentItem?>(null) }
   var busyText by remember { mutableStateOf<String?>(null) }
@@ -269,6 +272,15 @@ fun ToolsScreen(
               }
             }
           }
+        }
+
+        item {
+          ToolActionCard(
+            icon = Icons.Rounded.FindInPage,
+            title = "Find Documents on Phone",
+            subtitle = "Scan Downloads, WhatsApp & Photos to suggest IDs and PDFs to import",
+            onClick = { showPhoneScanSheet = true },
+          )
         }
 
         item {
@@ -876,6 +888,23 @@ fun ToolsScreen(
     }
 
     null -> Unit
+  }
+
+  if (showPhoneScanSheet) {
+    PhoneScanSheet(
+      container = container,
+      activity = activity,
+      onDismiss = { showPhoneScanSheet = false },
+      onImportedCount = { count ->
+        showPhoneScanSheet = false
+        scope.launch {
+          snackbarHostState.showSnackbar("Imported $count document(s) from phone into Vault")
+        }
+        if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
+          DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
+        }
+      },
+    )
   }
 
   editingDoc?.let { doc ->

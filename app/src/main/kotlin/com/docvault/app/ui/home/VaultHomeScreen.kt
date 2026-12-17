@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FindInPage
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
@@ -127,6 +128,7 @@ import com.docvault.app.tools.SmartScannerHelper
 import com.docvault.app.ui.components.BatchTagDialog
 import com.docvault.app.ui.components.EditDocumentDialog
 import com.docvault.app.ui.components.ManageTagsDialog
+import com.docvault.app.ui.components.PhoneScanSheet
 import com.docvault.app.ui.components.SmartShareSheet
 import com.docvault.app.ui.components.TagPill
 import com.docvault.app.util.PrintAndShareHelper
@@ -170,6 +172,7 @@ fun VaultHomeScreen(
   var showManageTagsDialog by remember { mutableStateOf(false) }
   var selectedDocIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   var showAddSheet by remember { mutableStateOf(false) }
+  var showPhoneScanSheet by remember { mutableStateOf(false) }
   var editingDoc by remember { mutableStateOf<DocumentItem?>(null) }
   var editingIsNew by remember { mutableStateOf(false) }
   var smartShareDoc by remember { mutableStateOf<DocumentItem?>(null) }
@@ -874,6 +877,18 @@ fun VaultHomeScreen(
             ),
         )
         ListItem(
+          headlineContent = { Text("Find Documents on Phone") },
+          supportingContent = { Text("Scan folders & gallery to suggest IDs, PDFs and bills") },
+          leadingContent = { Icon(Icons.Rounded.FindInPage, contentDescription = null) },
+          modifier =
+            Modifier.combinedClickable(
+              onClick = {
+                showAddSheet = false
+                showPhoneScanSheet = true
+              },
+            ),
+        )
+        ListItem(
           headlineContent = {
             Text(
               if (settings.driveFolderId.isNullOrBlank()) "Connect Google Drive Folder"
@@ -897,6 +912,23 @@ fun VaultHomeScreen(
         )
       }
     }
+  }
+
+  if (showPhoneScanSheet) {
+    PhoneScanSheet(
+      container = container,
+      activity = activity,
+      onDismiss = { showPhoneScanSheet = false },
+      onImportedCount = { count ->
+        showPhoneScanSheet = false
+        scope.launch {
+          snackbarHostState.showSnackbar("Imported $count document(s) from phone into Vault")
+        }
+        if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
+          DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
+        }
+      },
+    )
   }
 
   smartShareDoc?.let { doc ->
