@@ -204,6 +204,10 @@ class LocalFileStorage(
   }
 
   fun createCameraOutputTarget(): Pair<File, Uri> {
+    val cutoff = System.currentTimeMillis() - 12L * 60L * 60L * 1000L
+    cameraCacheDir.listFiles()?.forEach { child ->
+      if (child.isFile && child.lastModified() < cutoff) child.delete()
+    }
     val file = File(cameraCacheDir, "scan_${UUID.randomUUID()}.jpg")
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     return file to uri

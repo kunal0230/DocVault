@@ -2,6 +2,7 @@ package com.docvault.app.ui.home
 
 import android.app.Activity
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -377,6 +378,7 @@ fun VaultHomeScreen(
       DocCategory.entries.filter { (categoryCounts[it] ?: 0) > 0 }
     }
   val isMultiSelect = selectedDocIds.isNotEmpty()
+  BackHandler(enabled = isMultiSelect) { selectedDocIds = emptySet() }
 
   Scaffold(
     snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -1096,6 +1098,7 @@ fun VaultHomeScreen(
             selectedDocIds = emptySet()
             scope.launch {
               container.repository.softDeleteDocuments(targets.map { it.id })
+              container.cachedPhoneScanSummary = null
               if (settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
                 DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
               }

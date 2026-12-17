@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -399,7 +400,7 @@ class GoogleDriveApiClient(
   }
 
   private fun streamingFileBody(file: File, mimeType: String): RequestBody {
-    val mediaType = mimeType.toMediaType()
+    val mediaType = mimeType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
     return object : RequestBody() {
       override fun contentType() = mediaType
       override fun contentLength() = file.length()

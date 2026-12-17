@@ -21,4 +21,10 @@ class PageRangeParserTest {
   fun parseOneBased_ignoresOutOfRangeTokens() {
     assertEquals(listOf(0, 2), PageRangeParser.parseOneBased("1, 99, abc, 3", 4))
   }
+
+  @Test
+  fun watermarkTextSanitizer_handlesUnicodeAndEmojisSafely() {
+    assertEquals("FOR KYC - ONLY", WatermarkTextSanitizer.toWinAnsiSafe("FOR KYC • ONLY 🔒"))
+    assertEquals("DOCVAULT", WatermarkTextSanitizer.toWinAnsiSafe("🔒🔑"))
+  }
 }

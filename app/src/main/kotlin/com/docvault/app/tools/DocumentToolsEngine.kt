@@ -118,6 +118,28 @@ object PageRangeParser {
   }
 }
 
+object WatermarkTextSanitizer {
+  fun toWinAnsiSafe(raw: String): String {
+    val replaced =
+      raw
+        .replace('₹', ' ')
+        .replace('\u2014', '-')
+        .replace('\u2013', '-')
+        .replace('\u2018', '\'')
+        .replace('\u2019', '\'')
+        .replace('\u201C', '"')
+        .replace('\u201D', '"')
+        .replace('\u2022', '-')
+    val ascii =
+      buildString(replaced.length) {
+        for (ch in replaced) {
+          if (ch.code in 0x20..0x7E) append(ch)
+        }
+      }.replace(Regex("\\s+"), " ").trim()
+    return ascii.ifBlank { "DOCVAULT" }
+  }
+}
+
 class DocumentToolsEngine(private val context: Context) {
 
   @Volatile private var pdfBoxReady = false
@@ -355,6 +377,7 @@ class DocumentToolsEngine(private val context: Context) {
     page: PDPage,
     watermarkText: String,
   ) {
+    val safeWatermark = WatermarkTextSanitizer.toWinAnsiSafe(watermarkText)
     val box = page.cropBox ?: page.mediaBox ?: PDRectangle.A4
     val w = box.width
     val h = box.height
@@ -372,7 +395,7 @@ class DocumentToolsEngine(private val context: Context) {
         cs.beginText()
         val matrix = PdfMatrix.getRotateInstance(angle, box.lowerLeftX + w * 0.18f, y)
         cs.setTextMatrix(matrix)
-        cs.showText(watermarkText)
+        cs.showText(safeWatermark)
         cs.endText()
         y += stepY
       }
