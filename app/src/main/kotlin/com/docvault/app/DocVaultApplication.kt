@@ -68,11 +68,13 @@ class DocVaultApplication : Application() {
       container.profileRepository.refresh()
       val settings = container.preferences.getCurrent()
       if (settings.classifierVersion < CURRENT_CLASSIFIER_VERSION) {
-        container.repository.reclassifyAllDocuments(
-          overwriteExistingTags = settings.classifierVersion < 2,
-          forceReOcr = settings.classifierVersion < CURRENT_CLASSIFIER_VERSION,
-        )
-        container.preferences.setClassifierVersion(CURRENT_CLASSIFIER_VERSION)
+        runCatching {
+          container.repository.reclassifyAllDocuments(
+            overwriteExistingTags = settings.classifierVersion < 2,
+            forceReOcr = settings.classifierVersion < CURRENT_CLASSIFIER_VERSION,
+          )
+          container.preferences.setClassifierVersion(CURRENT_CLASSIFIER_VERSION)
+        }
       }
       container.profileRepository.rebuildFromDocuments(container.repository.documents.value)
       container.lockManager.initialize(settings.appLockEnabled)

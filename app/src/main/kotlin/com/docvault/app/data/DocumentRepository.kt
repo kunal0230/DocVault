@@ -175,7 +175,9 @@ class DocumentRepository(
                   put("is_sensitive", 1)
                 }
               }
-            db.update("documents", cv, "id = ?", arrayOf(doc.id))
+            if (cv.size() > 0) {
+              db.update("documents", cv, "id = ?", arrayOf(doc.id))
+            }
             if (overwriteExistingTags || doc.tags.isEmpty()) {
               replaceDocumentTagsLocked(db, doc.id, newTagIds)
             }
