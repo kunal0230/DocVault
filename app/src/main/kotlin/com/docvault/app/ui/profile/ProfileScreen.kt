@@ -82,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -315,7 +316,41 @@ fun ProfileScreen(
             "Add your Passport, PAN, Aadhaar, or academic PDFs in Vault and DocVault will build your 1-tap copy profile automatically.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
           )
+        }
+      } else if (groupedFields.isEmpty()) {
+        Column(
+          modifier = Modifier.fillMaxSize().padding(32.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(48.dp),
+          )
+          Spacer(modifier = Modifier.height(12.dp))
+          Text("No Matching Credentials", style = MaterialTheme.typography.titleMedium)
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            "Try a different search term or clear your category filter.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
+          if (searchQuery.isNotEmpty() || selectedCategory != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            TextButton(
+              onClick = {
+                searchQuery = ""
+                selectedCategory = null
+              },
+            ) {
+              Text("Clear filters")
+            }
+          }
         }
       } else {
         LazyColumn(
@@ -554,7 +589,7 @@ private fun GroupedProfileSection(
                     imageVector = Icons.Rounded.Star,
                     contentDescription = "Pinned",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(12.dp).padding(end = 3.dp),
+                    modifier = Modifier.padding(end = 4.dp).size(12.dp),
                   )
                 }
                 Text(

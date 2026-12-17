@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -685,90 +687,95 @@ private fun PhoneDocPreviewDialog(
           }
         }
 
-        if (!doc.duplicateMatchReason.isNullOrBlank()) {
-          Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text(
-              text = "Already in Vault: ${doc.duplicateMatchReason}",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            )
-          }
-        }
-
-        Box(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .height(340.dp)
-              .background(androidx.compose.ui.graphics.Color(0xFF141619), RoundedCornerShape(12.dp)),
-          contentAlignment = Alignment.Center,
+        Column(
+          modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          if (doc.isPdf) {
-            val bmp = pdfBitmap
-            when {
-              loadingPdf -> CircularProgressIndicator(color = androidx.compose.ui.graphics.Color.White)
-              bmp != null && !bmp.isRecycled -> {
-                Image(
-                  bitmap = bmp.asImageBitmap(),
-                  contentDescription = displayTitle,
-                  contentScale = ContentScale.Fit,
-                  modifier = Modifier.fillMaxSize().padding(8.dp),
-                )
-              }
-              else -> Text("Unable to render PDF preview", color = androidx.compose.ui.graphics.Color.White)
+          if (!doc.duplicateMatchReason.isNullOrBlank()) {
+            Surface(
+              color = MaterialTheme.colorScheme.secondaryContainer,
+              shape = RoundedCornerShape(10.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text(
+                text = "Already in Vault: ${doc.duplicateMatchReason}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+              )
             }
-            if (pdfPageCount > 1 && !loadingPdf) {
-              Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
-                modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
-              ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  IconButton(enabled = pdfPageIndex > 0, onClick = { pdfPageIndex-- }) {
-                    Icon(
-                      Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                      contentDescription = "Previous page",
-                      tint = androidx.compose.ui.graphics.Color.White,
-                    )
-                  }
-                  Text(
-                    "Page ${pdfPageIndex + 1}/$pdfPageCount",
-                    color = androidx.compose.ui.graphics.Color.White,
-                    style = MaterialTheme.typography.labelMedium,
+          }
+
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .height(340.dp)
+                .background(androidx.compose.ui.graphics.Color(0xFF141619), RoundedCornerShape(12.dp)),
+            contentAlignment = Alignment.Center,
+          ) {
+            if (doc.isPdf) {
+              val bmp = pdfBitmap
+              when {
+                loadingPdf -> CircularProgressIndicator(color = androidx.compose.ui.graphics.Color.White)
+                bmp != null && !bmp.isRecycled -> {
+                  Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = displayTitle,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize().padding(8.dp),
                   )
-                  IconButton(enabled = pdfPageIndex < pdfPageCount - 1, onClick = { pdfPageIndex++ }) {
-                    Icon(
-                      Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                      contentDescription = "Next page",
-                      tint = androidx.compose.ui.graphics.Color.White,
+                }
+                else -> Text("Unable to render PDF preview", color = androidx.compose.ui.graphics.Color.White)
+              }
+              if (pdfPageCount > 1 && !loadingPdf) {
+                Surface(
+                  shape = RoundedCornerShape(20.dp),
+                  color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.72f),
+                  modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp),
+                ) {
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(enabled = pdfPageIndex > 0, onClick = { pdfPageIndex-- }) {
+                      Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = "Previous page",
+                        tint = androidx.compose.ui.graphics.Color.White,
+                      )
+                    }
+                    Text(
+                      "Page ${pdfPageIndex + 1}/$pdfPageCount",
+                      color = androidx.compose.ui.graphics.Color.White,
+                      style = MaterialTheme.typography.labelMedium,
                     )
+                    IconButton(enabled = pdfPageIndex < pdfPageCount - 1, onClick = { pdfPageIndex++ }) {
+                      Icon(
+                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Next page",
+                        tint = androidx.compose.ui.graphics.Color.White,
+                      )
+                    }
                   }
                 }
               }
+            } else {
+              AsyncImage(
+                model = doc.file ?: doc.contentUri,
+                contentDescription = displayTitle,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+              )
             }
-          } else {
-            AsyncImage(
-              model = doc.file ?: doc.contentUri,
-              contentDescription = displayTitle,
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.fillMaxSize().padding(8.dp),
+          }
+
+          if (doc.ocrText.isNotBlank()) {
+            Text(
+              text = "OCR preview: ${doc.ocrText.replace('\n', ' ').take(180)}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 3,
+              overflow = TextOverflow.Ellipsis,
             )
           }
-        }
-
-        if (doc.ocrText.isNotBlank()) {
-          Text(
-            text = "OCR preview: ${doc.ocrText.replace('\n', ' ').take(180)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-          )
         }
 
         Row(

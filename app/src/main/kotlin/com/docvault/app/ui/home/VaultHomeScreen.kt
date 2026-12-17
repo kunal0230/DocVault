@@ -1234,7 +1234,7 @@ private fun DocumentListCard(
               imageVector = Icons.Rounded.Star,
               contentDescription = "Pinned",
               tint = MaterialTheme.colorScheme.primary,
-              modifier = Modifier.size(16.dp).padding(end = 3.dp),
+              modifier = Modifier.padding(end = 4.dp).size(16.dp),
             )
           }
           Text(
