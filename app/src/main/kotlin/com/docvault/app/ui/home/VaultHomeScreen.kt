@@ -101,6 +101,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -179,7 +180,7 @@ fun VaultHomeScreen(
   var pendingScanOutput by remember { mutableStateOf<SmartScanOutput?>(null) }
   var showBatchTagDialog by remember { mutableStateOf(false) }
   var confirmDeleteDocs by remember { mutableStateOf<List<DocumentItem>>(emptyList()) }
-  var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+  var pendingCameraFilePath by rememberSaveable { mutableStateOf<String?>(null) }
 
   val smartScannerLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
@@ -284,9 +285,10 @@ fun VaultHomeScreen(
 
   val takePhotoLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-      val file = pendingCameraFile
-      pendingCameraFile = null
-      if (!success || file == null || !file.exists()) {
+      val path = pendingCameraFilePath
+      pendingCameraFilePath = null
+      val file = path?.let { File(it) }
+      if (!success || file == null || !file.exists() || file.length() == 0L) {
         file?.delete()
         return@rememberLauncherForActivityResult
       }
@@ -304,10 +306,23 @@ fun VaultHomeScreen(
             DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
           }
         }.onFailure { err ->
+          file.delete()
           snackbarHostState.showSnackbar(err.message ?: "Failed to save photo")
         }
       }
     }
+
+  fun launchQuickCameraCapture() {
+    runCatching {
+      val (file, uri) = container.fileStorage.createCameraOutputTarget()
+      pendingCameraFilePath = file.absolutePath
+      container.lockManager.suppressNextBackgroundLock()
+      takePhotoLauncher.launch(uri)
+    }.onFailure { err ->
+      pendingCameraFilePath = null
+      scope.launch { snackbarHostState.showSnackbar(err.message ?: "Unable to open camera") }
+    }
+  }
 
   fun launchSmartScanner() {
     container.lockManager.suppressNextBackgroundLock()
@@ -316,10 +331,7 @@ fun VaultHomeScreen(
       onReady = { req -> smartScannerLauncher.launch(req) },
       onError = { msg ->
         scope.launch { snackbarHostState.showSnackbar("$msg — using camera fallback") }
-        val (file, uri) = container.fileStorage.createCameraOutputTarget()
-        pendingCameraFile = file
-        container.lockManager.suppressNextBackgroundLock()
-        takePhotoLauncher.launch(uri)
+        launchQuickCameraCapture()
       },
     )
   }
@@ -856,10 +868,7 @@ fun VaultHomeScreen(
             Modifier.combinedClickable(
               onClick = {
                 showAddSheet = false
-                val (file, uri) = container.fileStorage.createCameraOutputTarget()
-                pendingCameraFile = file
-                container.lockManager.suppressNextBackgroundLock()
-                takePhotoLauncher.launch(uri)
+                launchQuickCameraCapture()
               },
             ),
         )

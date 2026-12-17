@@ -88,6 +88,6 @@ class DocVaultApplication : Application() {
   }
 
   companion object {
-    private const val CURRENT_CLASSIFIER_VERSION = 4
+    private const val CURRENT_CLASSIFIER_VERSION = 5
   }
 }

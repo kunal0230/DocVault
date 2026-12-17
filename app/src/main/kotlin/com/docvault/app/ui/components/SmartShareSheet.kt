@@ -173,6 +173,7 @@ fun SmartShareSheet(
                         subject = doc.title,
                         fileStorage = container.fileStorage,
                       )
+                      out.delete()
                     }.onFailure { err ->
                       onSavedCopyMessage(err.message ?: "Failed to watermark PDF")
                     }
@@ -214,6 +215,7 @@ fun SmartShareSheet(
                       subject = doc.title,
                       fileStorage = container.fileStorage,
                     )
+                    images.forEach { it.delete() }
                   }.onFailure { err ->
                     onSavedCopyMessage(err.message ?: "Failed to convert PDF to image")
                   }
@@ -291,6 +293,7 @@ fun SmartShareSheet(
                         subject = doc.title,
                         fileStorage = container.fileStorage,
                       )
+                      out.delete()
                     }.onFailure { err ->
                       onSavedCopyMessage(err.message ?: "Watermark failed")
                     }
@@ -325,6 +328,7 @@ fun SmartShareSheet(
                       subject = doc.title,
                       fileStorage = container.fileStorage,
                     )
+                    outPdf.delete()
                   }.onFailure { err ->
                     onSavedCopyMessage(err.message ?: "Failed to convert to PDF")
                   }

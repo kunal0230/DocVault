@@ -23,6 +23,36 @@ class AppUpdateManagerTest {
   }
 
   @Test
+  fun privateRepoHandlingAndSlugNormalizationWorkCorrectly() {
+    assertEquals("kunal0230/DocVault", ReleaseVersionHelper.normalizeRepoSlug("https://github.com/kunal0230/DocVault.git"))
+    assertEquals("kunal0230/DocVault-Releases", ReleaseVersionHelper.normalizeRepoSlug("kunal0230/DocVault-Releases/"))
+    assertEquals(ReleaseVersionHelper.DEFAULT_REPO_SLUG, ReleaseVersionHelper.normalizeRepoSlug("invalid"))
+
+    val private404 = ReleaseVersionHelper.interpretHttpFailure(404, "kunal0230/DocVault", hasToken = false)
+    assertTrue(private404 is UpdateCheckResult.Error)
+    assertTrue((private404 as UpdateCheckResult.Error).message.contains("private"))
+
+    val denied401 = ReleaseVersionHelper.interpretHttpFailure(401, "kunal0230/DocVault", hasToken = true)
+    assertTrue(denied401 is UpdateCheckResult.Error)
+    assertTrue((denied401 as UpdateCheckResult.Error).message.contains("401"))
+
+    val asset =
+      GitHubReleaseAsset(
+        name = "app-release.apk",
+        size = 64_000_000L,
+        url = "https://api.github.com/repos/kunal0230/DocVault/releases/assets/99",
+        browserDownloadUrl = "https://github.com/kunal0230/DocVault/releases/download/v1.0.2/app-release.apk",
+      )
+    val (_, authUrl, usesApi) = ReleaseVersionHelper.selectApkAssetDownload(listOf(asset), hasToken = true)
+    assertEquals("https://api.github.com/repos/kunal0230/DocVault/releases/assets/99", authUrl)
+    assertTrue(usesApi)
+
+    val (_, pubUrl, usesPubApi) = ReleaseVersionHelper.selectApkAssetDownload(listOf(asset), hasToken = false)
+    assertEquals("https://github.com/kunal0230/DocVault/releases/download/v1.0.2/app-release.apk", pubUrl)
+    assertFalse(usesPubApi)
+  }
+
+  @Test
   fun jsonParsesGitHubReleaseResponseFromMockServer() = runTest {
     val server = MockWebServer()
     server.enqueue(

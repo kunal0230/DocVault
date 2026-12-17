@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <cache-path name="camera_capture" path="camera/" />
+    <cache-path name="camera_capture" path="camera_capture/" />
     <cache-path name="share_export" path="share_export/" />
+    <cache-path name="tools_output" path="tools_output/" />
     <cache-path name="apk_updates" path="apk_updates/" />
 </paths>

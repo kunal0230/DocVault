@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 data class GitHubReleaseAsset(
   val name: String,
   val size: Long = 0L,
+  val url: String = "",
   @SerialName("browser_download_url") val browserDownloadUrl: String = "",
 )
 
@@ -50,6 +51,7 @@ data class AppUpdateInfo(
   val apkFileName: String?,
   val apkDownloadUrl: String?,
   val apkSizeBytes: Long,
+  val usesApiAssetEndpoint: Boolean = false,
 )
 
 sealed interface UpdateCheckResult {
@@ -89,11 +91,61 @@ object ReleaseVersionHelper {
     }
     return remoteCode != null && remoteCode > currentVersionCode
   }
+
+  fun normalizeRepoSlug(raw: String): String {
+    val cleaned =
+      raw.trim()
+        .removePrefix("https://github.com/")
+        .removePrefix("http://github.com/")
+        .removeSuffix(".git")
+        .trim('/')
+    return if (Regex("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$").matches(cleaned)) {
+      cleaned
+    } else {
+      DEFAULT_REPO_SLUG
+    }
+  }
+
+  const val DEFAULT_REPO_SLUG = "kunal0230/DocVault"
+
+  fun interpretHttpFailure(statusCode: Int, repoSlug: String, hasToken: Boolean): UpdateCheckResult {
+    if (statusCode == 401 || statusCode == 403) {
+      return UpdateCheckResult.Error(
+        "GitHub access denied (HTTP $statusCode). Verify your GitHub token in Update Source.",
+      )
+    }
+    if (statusCode == 404) {
+      val msg =
+        if (!hasToken) {
+          "No public release accessible for '$repoSlug'. Because your GitHub repo is private, add a read-only GitHub token in Update Source or use a public releases-only repo."
+        } else {
+          "No published GitHub release found in '$repoSlug' yet."
+        }
+      return UpdateCheckResult.Error(msg)
+    }
+    return UpdateCheckResult.Error("GitHub check failed (HTTP $statusCode)")
+  }
+
+  fun selectApkAssetDownload(
+    assets: List<GitHubReleaseAsset>,
+    hasToken: Boolean,
+  ): Triple<GitHubReleaseAsset?, String?, Boolean> {
+    val apkAsset =
+      assets.firstOrNull { asset ->
+        asset.name.endsWith(".apk", ignoreCase = true) &&
+          (asset.browserDownloadUrl.startsWith("https://", ignoreCase = true) ||
+            asset.url.startsWith("https://", ignoreCase = true))
+      }
+    val useApiEndpoint =
+      hasToken && apkAsset != null && apkAsset.url.startsWith("https://", ignoreCase = true)
+    val chosenUrl = if (useApiEndpoint) apkAsset.url else apkAsset?.browserDownloadUrl
+    return Triple(apkAsset, chosenUrl, useApiEndpoint)
+  }
 }
 
 class AppUpdateManager(
   private val context: Context,
-  private val latestReleaseUrl: String = DEFAULT_LATEST_RELEASE_URL,
+  private val latestReleaseUrlOverride: String? = null,
   private val httpClient: OkHttpClient =
     OkHttpClient.Builder()
       .connectTimeout(15, TimeUnit.SECONDS)
@@ -106,24 +158,36 @@ class AppUpdateManager(
     get() = File(context.cacheDir, "apk_updates").apply { mkdirs() }
 
   suspend fun checkForUpdate(
+    repoSlug: String = ReleaseVersionHelper.DEFAULT_REPO_SLUG,
+    authToken: String? = null,
     currentVersionName: String = BuildConfig.VERSION_NAME,
     currentVersionCode: Long = BuildConfig.VERSION_CODE.toLong(),
   ): UpdateCheckResult =
     withContext(Dispatchers.IO) {
       try {
-        val req =
+        val cleanSlug = ReleaseVersionHelper.normalizeRepoSlug(repoSlug)
+        val endpoint =
+          latestReleaseUrlOverride
+            ?: "https://api.github.com/repos/$cleanSlug/releases/latest"
+        val cleanToken = authToken?.trim()?.takeIf { it.isNotBlank() }
+
+        val reqBuilder =
           Request.Builder()
-            .url(latestReleaseUrl)
+            .url(endpoint)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "DocVault-Android/${currentVersionName}")
+            .header("User-Agent", "DocVault-Android/$currentVersionName")
             .get()
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
-          if (resp.code == 404) {
-            return@withContext UpdateCheckResult.UpToDate(currentVersionName)
-          }
+        if (cleanToken != null) {
+          reqBuilder.header("Authorization", "Bearer $cleanToken")
+        }
+
+        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
           if (!resp.isSuccessful) {
-            return@withContext UpdateCheckResult.Error("GitHub check failed (HTTP ${resp.code})")
+            return@withContext ReleaseVersionHelper.interpretHttpFailure(
+              statusCode = resp.code,
+              repoSlug = cleanSlug,
+              hasToken = cleanToken != null,
+            )
           }
           val body = resp.body?.string().orEmpty()
           val release = json.decodeFromString<GitHubReleaseResponse>(body)
@@ -133,20 +197,19 @@ class AppUpdateManager(
           if (!ReleaseVersionHelper.isUpdateAvailable(release.tagName, currentVersionName, currentVersionCode)) {
             return@withContext UpdateCheckResult.UpToDate(currentVersionName)
           }
-          val apkAsset =
-            release.assets.firstOrNull { asset ->
-              asset.name.endsWith(".apk", ignoreCase = true) &&
-                asset.browserDownloadUrl.startsWith("https://", ignoreCase = true)
-            }
+          val (apkAsset, chosenUrl, useApiEndpoint) =
+            ReleaseVersionHelper.selectApkAssetDownload(release.assets, cleanToken != null)
+
           UpdateCheckResult.UpdateAvailable(
             AppUpdateInfo(
               versionTag = release.tagName,
               releaseTitle = release.name.ifBlank { release.tagName },
               releaseNotes = release.body.trim(),
-              releasePageUrl = release.htmlUrl.ifBlank { DEFAULT_RELEASES_PAGE_URL },
+              releasePageUrl = release.htmlUrl.ifBlank { "https://github.com/$cleanSlug/releases" },
               apkFileName = apkAsset?.name,
-              apkDownloadUrl = apkAsset?.browserDownloadUrl,
+              apkDownloadUrl = chosenUrl,
               apkSizeBytes = apkAsset?.size ?: 0L,
+              usesApiAssetEndpoint = useApiEndpoint,
             ),
           )
         }
@@ -158,6 +221,8 @@ class AppUpdateManager(
 
   suspend fun downloadAndVerifyApk(
     downloadUrl: String,
+    authToken: String? = null,
+    usesApiAssetEndpoint: Boolean = false,
     currentVersionCode: Long = BuildConfig.VERSION_CODE.toLong(),
     onProgress: (Int) -> Unit = {},
   ): File =
@@ -169,14 +234,22 @@ class AppUpdateManager(
 
       val tmpFile = File(updatesDir, "docvault-update.apk.tmp")
       val outFile = File(updatesDir, "docvault-update.apk")
+      val cleanToken = authToken?.trim()?.takeIf { it.isNotBlank() }
+
       try {
-        val req =
+        val reqBuilder =
           Request.Builder()
             .url(downloadUrl)
             .header("User-Agent", "DocVault-Android/${BuildConfig.VERSION_NAME}")
             .get()
-            .build()
-        httpClient.newCall(req).execute().use { resp ->
+        if (usesApiAssetEndpoint || cleanToken != null && downloadUrl.startsWith("https://api.github.com/")) {
+          reqBuilder.header("Accept", "application/octet-stream")
+          if (cleanToken != null) {
+            reqBuilder.header("Authorization", "Bearer $cleanToken")
+          }
+        }
+
+        httpClient.newCall(reqBuilder.build()).execute().use { resp ->
           if (!resp.isSuccessful) error("Download failed (HTTP ${resp.code})")
           val body = resp.body ?: error("Empty download response")
           val totalBytes = body.contentLength()
@@ -237,7 +310,7 @@ class AppUpdateManager(
     val downloadedDigests = downloadedSigs.map { sha256Hex(it) }.toSet()
 
     require(installedDigests.isNotEmpty() && downloadedDigests.any { it in installedDigests }) {
-      "APK signature does not match your installed DocVault build (debug vs release builds cannot update over each other without uninstalling)."
+      "APK signature mismatch: installed app and GitHub APK were signed with different keys (debug vs release)."
     }
   }
 

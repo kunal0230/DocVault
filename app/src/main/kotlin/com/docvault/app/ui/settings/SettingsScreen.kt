@@ -68,6 +68,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,13 +125,18 @@ fun SettingsScreen(
   var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
   var downloadingUpdate by remember { mutableStateOf(false) }
   var downloadProgressPct by remember { mutableIntStateOf(0) }
-  var pendingInstallApk by remember { mutableStateOf<File?>(null) }
+  var pendingInstallApkPath by rememberSaveable { mutableStateOf<String?>(null) }
+  var showUpdateSourceDialog by remember { mutableStateOf(false) }
+  val savedGithubToken =
+    remember(settings.encryptedGithubToken) {
+      settings.encryptedGithubToken?.let { runCatching { container.crypto.decryptString(it) }.getOrNull() }
+    }
 
   val unknownSourcesLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-      val apk = pendingInstallApk
+      val apk = pendingInstallApkPath?.let { File(it) }
       if (apk != null && apk.exists() && container.updateManager.canInstallPackages()) {
-        pendingInstallApk = null
+        pendingInstallApkPath = null
         container.lockManager.suppressNextBackgroundLock()
         container.updateManager.launchApkInstaller(activity, apk)
       } else if (apk != null) {
@@ -569,6 +575,15 @@ fun SettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
           )
           Text(
+            text =
+              buildString {
+                append("Source: github.com/${settings.updateRepoSlug}")
+                if (!savedGithubToken.isNullOrBlank()) append(" • Private token active")
+              },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Text(
             text = "Updates install directly over this app without losing your encrypted documents, tags, or Smart Profile.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -580,37 +595,54 @@ fun SettingsScreen(
               color = MaterialTheme.colorScheme.primary,
             )
           }
-          OutlinedButton(
-            enabled = !checkingUpdates && !downloadingUpdate,
-            onClick = {
-              checkingUpdates = true
-              updateStatusText = null
-              scope.launch {
-                when (val result = container.updateManager.checkForUpdate()) {
-                  is UpdateCheckResult.UpdateAvailable -> {
-                    availableUpdate = result.info
-                    updateStatusText = "New update ready: ${result.info.versionTag}"
-                  }
-                  is UpdateCheckResult.UpToDate -> {
-                    updateStatusText = "You are on the latest version (v${result.currentVersion})"
-                  }
-                  is UpdateCheckResult.Error -> {
-                    updateStatusText = result.message
-                  }
-                }
-                checkingUpdates = false
-              }
-            },
+          Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            if (checkingUpdates) {
-              CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-              Spacer(modifier = Modifier.width(8.dp))
-              Text("Checking GitHub Releases…")
-            } else {
-              Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Check for Updates")
+            OutlinedButton(
+              enabled = !checkingUpdates && !downloadingUpdate,
+              onClick = {
+                checkingUpdates = true
+                updateStatusText = null
+                scope.launch {
+                  when (
+                    val result =
+                      container.updateManager.checkForUpdate(
+                        repoSlug = settings.updateRepoSlug,
+                        authToken = savedGithubToken,
+                      )
+                  ) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                      availableUpdate = result.info
+                      updateStatusText = "New update ready: ${result.info.versionTag}"
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                      updateStatusText = "You are on the latest version (v${result.currentVersion})"
+                    }
+                    is UpdateCheckResult.Error -> {
+                      updateStatusText = result.message
+                    }
+                  }
+                  checkingUpdates = false
+                }
+              },
+              modifier = Modifier.weight(1f),
+            ) {
+              if (checkingUpdates) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Checking…")
+              } else {
+                Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Check for Updates")
+              }
+            }
+            TextButton(
+              enabled = !checkingUpdates && !downloadingUpdate,
+              onClick = { showUpdateSourceDialog = true },
+            ) {
+              Text("Update Source")
             }
           }
         }
@@ -831,6 +863,8 @@ fun SettingsScreen(
                 runCatching {
                   container.updateManager.downloadAndVerifyApk(
                     downloadUrl = update.apkDownloadUrl,
+                    authToken = savedGithubToken,
+                    usesApiAssetEndpoint = update.usesApiAssetEndpoint,
                     onProgress = { pct -> downloadProgressPct = pct },
                   )
                 }.onSuccess { apkFile ->
@@ -840,7 +874,7 @@ fun SettingsScreen(
                     container.lockManager.suppressNextBackgroundLock()
                     container.updateManager.launchApkInstaller(activity, apkFile)
                   } else {
-                    pendingInstallApk = apkFile
+                    pendingInstallApkPath = apkFile.absolutePath
                     container.lockManager.suppressNextBackgroundLock()
                     unknownSourcesLauncher.launch(
                       container.updateManager.buildUnknownSourcesPermissionIntent(),
@@ -886,6 +920,74 @@ fun SettingsScreen(
             Text("Later")
           }
         }
+      },
+    )
+  }
+
+  if (showUpdateSourceDialog) {
+    var repoSlugInput by remember { mutableStateOf(settings.updateRepoSlug) }
+    var tokenInput by remember { mutableStateOf(savedGithubToken.orEmpty()) }
+    var showToken by remember { mutableStateOf(false) }
+
+    AlertDialog(
+      onDismissRequest = { showUpdateSourceDialog = false },
+      title = { Text("App Update Source") },
+      text = {
+        Column(
+          modifier = Modifier.verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text(
+            "Because kunal0230/DocVault is private, GitHub blocks unauthenticated update checks. You can either:\n" +
+              "1. Enter a fine-grained read-only GitHub token (encrypted with Keystore), OR\n" +
+              "2. Point to a separate public APK-only releases repo (e.g. kunal0230/DocVault-Releases) so friends can also update with zero tokens.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          OutlinedTextField(
+            value = repoSlugInput,
+            onValueChange = { repoSlugInput = it },
+            label = { Text("GitHub Repo (owner/repo)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+          OutlinedTextField(
+            value = tokenInput,
+            onValueChange = { tokenInput = it },
+            label = { Text("GitHub Read-Only Token (optional)") },
+            singleLine = true,
+            visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+              IconButton(onClick = { showToken = !showToken }) {
+                Icon(
+                  if (showToken) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                  contentDescription = "Toggle token",
+                )
+              }
+            },
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val cleanSlug = repoSlugInput.trim().ifBlank { VaultSettings().updateRepoSlug }
+            val cleanTok = tokenInput.trim().takeIf { it.isNotBlank() }
+            scope.launch {
+              val encrypted = cleanTok?.let { container.crypto.encryptString(it) }
+              container.preferences.setUpdateSource(cleanSlug, encrypted)
+              showUpdateSourceDialog = false
+              updateStatusText = null
+              snackbarHostState.showSnackbar("Saved update source: $cleanSlug")
+            }
+          },
+        ) {
+          Text("Save")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showUpdateSourceDialog = false }) { Text("Cancel") }
       },
     )
   }

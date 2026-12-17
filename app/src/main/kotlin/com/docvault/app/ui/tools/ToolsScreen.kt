@@ -156,7 +156,14 @@ fun ToolsScreen(
         val tempImages = mutableListOf<File>()
         try {
           uris.forEachIndexed { index, uri ->
-            val f = container.toolsEngine.createTempOutputFile("img_$index", "jpg")
+            val mime = activity.contentResolver.getType(uri).orEmpty().lowercase()
+            val ext =
+              when (mime) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> "jpg"
+              }
+            val f = container.toolsEngine.createTempOutputFile("img_$index", ext)
             activity.contentResolver.openInputStream(uri)?.use { input ->
               f.outputStream().use { out -> input.copyTo(out) }
             }
@@ -577,6 +584,7 @@ fun ToolsScreen(
                       subject = doc.title,
                       fileStorage = container.fileStorage,
                     )
+                    imgs.forEach { it.delete() }
                   }.onFailure { err ->
                     snackbarHostState.showSnackbar(err.message ?: "Export failed")
                   }
@@ -869,6 +877,7 @@ fun ToolsScreen(
                     subject = doc.title,
                     fileStorage = container.fileStorage,
                   )
+                  out.delete()
                 }.onFailure { err ->
                   snackbarHostState.showSnackbar(err.message ?: "Watermark failed")
                 }

@@ -2,6 +2,7 @@ package com.docvault.app.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -135,5 +136,42 @@ class DocumentClassifierTest {
     assertTrue(DocumentClassifier.matchesSearch(doc, "identity 2034"))
     assertTrue(DocumentClassifier.matchesSearch(doc, "Z1234567"))
     assertFalse(DocumentClassifier.matchesSearch(doc, "pan tax"))
+  }
+
+  @Test
+  fun classify_handlesExpandedTypesWithoutMislabeling() {
+    val voter =
+      DocumentClassifier.classify(
+        title = "scan_99",
+        fileName = "scan_99.jpg",
+        extractedText = "ELECTION COMMISSION OF INDIA Elector Photo Identity Card EPIC No XYZ1234567",
+      )
+    assertEquals(DocCategory.IDENTITY, voter.category)
+    assertEquals("Voter ID", voter.suggestedTitle)
+    assertEquals("XYZ1234567", voter.extractedDocNumber)
+
+    val ration =
+      DocumentClassifier.classify(
+        title = "Ration Card Family",
+        fileName = "Ration_Card_Family.pdf",
+      )
+    assertEquals(DocCategory.IDENTITY, ration.category)
+    assertNull(ration.suggestedTitle)
+
+    val dl =
+      DocumentClassifier.classify(
+        title = "IMG_552",
+        fileName = "IMG_552.jpg",
+        extractedText = "DRIVING LICENCE Transport Department MH12 20190012345 COV LMV",
+      )
+    assertEquals(DocCategory.VEHICLE, dl.category)
+    assertEquals("Driving License", dl.suggestedTitle)
+
+    val sperrkonto =
+      DocumentClassifier.classify(
+        title = "Expatrio Sperrkonto Confirmation",
+        fileName = "Expatrio_Sperrkonto.pdf",
+      )
+    assertEquals(DocCategory.FINANCE_TAX, sperrkonto.category)
   }
 }

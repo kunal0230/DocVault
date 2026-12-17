@@ -29,6 +29,8 @@ data class VaultSettings(
   val lastSyncError: String? = null,
   val viewAsGrid: Boolean = false,
   val classifierVersion: Int = 0,
+  val updateRepoSlug: String = VaultPreferences.DEFAULT_UPDATE_REPO,
+  val encryptedGithubToken: String? = null,
 )
 
 class VaultPreferences(private val context: Context) {
@@ -49,6 +51,8 @@ class VaultPreferences(private val context: Context) {
         lastSyncError = prefs[KEY_LAST_SYNC_ERROR],
         viewAsGrid = prefs[KEY_VIEW_AS_GRID] ?: false,
         classifierVersion = prefs[KEY_CLASSIFIER_VERSION] ?: 0,
+        updateRepoSlug = prefs[KEY_UPDATE_REPO_SLUG]?.ifBlank { DEFAULT_UPDATE_REPO } ?: DEFAULT_UPDATE_REPO,
+        encryptedGithubToken = prefs[KEY_UPDATE_GITHUB_TOKEN],
       )
     }
 
@@ -103,6 +107,15 @@ class VaultPreferences(private val context: Context) {
     }
   }
 
+  suspend fun setUpdateSource(repoSlug: String, encryptedToken: String?) {
+    val normalized = repoSlug.trim().removePrefix("https://github.com/").trim('/').ifBlank { DEFAULT_UPDATE_REPO }
+    context.vaultDataStore.edit {
+      it[KEY_UPDATE_REPO_SLUG] = normalized
+      if (encryptedToken.isNullOrBlank()) it.remove(KEY_UPDATE_GITHUB_TOKEN)
+      else it[KEY_UPDATE_GITHUB_TOKEN] = encryptedToken
+    }
+  }
+
   suspend fun clearGoogleDriveConnection() {
     context.vaultDataStore.edit {
       it.remove(KEY_DRIVE_FOLDER_ID)
@@ -127,5 +140,8 @@ class VaultPreferences(private val context: Context) {
     private val KEY_LAST_SYNC_ERROR = stringPreferencesKey("last_sync_error")
     private val KEY_VIEW_AS_GRID = booleanPreferencesKey("view_as_grid")
     private val KEY_CLASSIFIER_VERSION = intPreferencesKey("classifier_version")
+    private val KEY_UPDATE_REPO_SLUG = stringPreferencesKey("update_repo_slug")
+    private val KEY_UPDATE_GITHUB_TOKEN = stringPreferencesKey("update_github_token")
+    const val DEFAULT_UPDATE_REPO = "kunal0230/DocVault"
   }
 }
