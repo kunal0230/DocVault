@@ -108,7 +108,12 @@ object ReleaseVersionHelper {
 
   const val DEFAULT_REPO_SLUG = "kunal0230/DocVault"
 
-  fun interpretHttpFailure(statusCode: Int, repoSlug: String, hasToken: Boolean): UpdateCheckResult {
+  fun interpretHttpFailure(
+    statusCode: Int,
+    repoSlug: String,
+    hasToken: Boolean,
+    repoExistsPublicly: Boolean = false,
+  ): UpdateCheckResult {
     if (statusCode == 401 || statusCode == 403) {
       return UpdateCheckResult.Error(
         "GitHub access denied (HTTP $statusCode). Verify your GitHub token in Update Source.",
@@ -116,10 +121,11 @@ object ReleaseVersionHelper {
     }
     if (statusCode == 404) {
       val msg =
-        if (!hasToken) {
-          "No public release accessible for '$repoSlug'. Because your GitHub repo is private, add a read-only GitHub token in Update Source or use a public releases-only repo."
-        } else {
-          "No published GitHub release found in '$repoSlug' yet."
+        when {
+          repoExistsPublicly -> "No published GitHub release found in '$repoSlug' yet."
+          !hasToken ->
+            "No release found for '$repoSlug'. Either no release is published yet or the repo is private (add a token in Update Source if private)."
+          else -> "No published GitHub release found in '$repoSlug' yet."
         }
       return UpdateCheckResult.Error(msg)
     }
@@ -129,12 +135,19 @@ object ReleaseVersionHelper {
   fun selectApkAssetDownload(
     assets: List<GitHubReleaseAsset>,
     hasToken: Boolean,
+    preferDebug: Boolean = false,
   ): Triple<GitHubReleaseAsset?, String?, Boolean> {
-    val apkAsset =
-      assets.firstOrNull { asset ->
+    val apks =
+      assets.filter { asset ->
         asset.name.endsWith(".apk", ignoreCase = true) &&
           (asset.browserDownloadUrl.startsWith("https://", ignoreCase = true) ||
             asset.url.startsWith("https://", ignoreCase = true))
+      }
+    val apkAsset =
+      if (preferDebug) {
+        apks.firstOrNull { it.name.contains("debug", ignoreCase = true) } ?: apks.firstOrNull()
+      } else {
+        apks.firstOrNull { it.name.contains("release", ignoreCase = true) } ?: apks.firstOrNull()
       }
     val useApiEndpoint =
       hasToken && apkAsset != null && apkAsset.url.startsWith("https://", ignoreCase = true)
@@ -183,10 +196,15 @@ class AppUpdateManager(
 
         httpClient.newCall(reqBuilder.build()).execute().use { resp ->
           if (!resp.isSuccessful) {
+            val repoPublic =
+              resp.code == 404 &&
+                latestReleaseUrlOverride == null &&
+                checkRepoPubliclyAccessible(cleanSlug, cleanToken)
             return@withContext ReleaseVersionHelper.interpretHttpFailure(
               statusCode = resp.code,
               repoSlug = cleanSlug,
               hasToken = cleanToken != null,
+              repoExistsPublicly = repoPublic,
             )
           }
           val body = resp.body?.string().orEmpty()
@@ -198,7 +216,11 @@ class AppUpdateManager(
             return@withContext UpdateCheckResult.UpToDate(currentVersionName)
           }
           val (apkAsset, chosenUrl, useApiEndpoint) =
-            ReleaseVersionHelper.selectApkAssetDownload(release.assets, cleanToken != null)
+            ReleaseVersionHelper.selectApkAssetDownload(
+              assets = release.assets,
+              hasToken = cleanToken != null,
+              preferDebug = BuildConfig.DEBUG,
+            )
 
           UpdateCheckResult.UpdateAvailable(
             AppUpdateInfo(
@@ -288,6 +310,22 @@ class AppUpdateManager(
         if (tmpFile.exists()) tmpFile.delete()
       }
     }
+
+  private fun checkRepoPubliclyAccessible(repoSlug: String, token: String?): Boolean {
+    return runCatching {
+      val req =
+        Request.Builder()
+          .url("https://api.github.com/repos/$repoSlug")
+          .header("Accept", "application/vnd.github+json")
+          .header("User-Agent", "DocVault-Android/${BuildConfig.VERSION_NAME}")
+          .apply {
+            if (!token.isNullOrBlank()) header("Authorization", "Bearer $token")
+          }
+          .get()
+          .build()
+      httpClient.newCall(req).execute().use { it.isSuccessful }
+    }.getOrDefault(false)
+  }
 
   private fun verifyDownloadedApk(apkFile: File, currentVersionCode: Long) {
     val pm = context.packageManager

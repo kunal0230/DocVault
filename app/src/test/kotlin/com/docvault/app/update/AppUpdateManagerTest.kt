@@ -32,24 +32,47 @@ class AppUpdateManagerTest {
     assertTrue(private404 is UpdateCheckResult.Error)
     assertTrue((private404 as UpdateCheckResult.Error).message.contains("private"))
 
+    val publicNoRelease404 =
+      ReleaseVersionHelper.interpretHttpFailure(
+        statusCode = 404,
+        repoSlug = "kunal0230/DocVault",
+        hasToken = false,
+        repoExistsPublicly = true,
+      )
+    assertTrue(publicNoRelease404 is UpdateCheckResult.Error)
+    assertFalse((publicNoRelease404 as UpdateCheckResult.Error).message.contains("private"))
+
     val denied401 = ReleaseVersionHelper.interpretHttpFailure(401, "kunal0230/DocVault", hasToken = true)
     assertTrue(denied401 is UpdateCheckResult.Error)
     assertTrue((denied401 as UpdateCheckResult.Error).message.contains("401"))
 
-    val asset =
+    val releaseAsset =
       GitHubReleaseAsset(
         name = "app-release.apk",
         size = 64_000_000L,
         url = "https://api.github.com/repos/kunal0230/DocVault/releases/assets/99",
         browserDownloadUrl = "https://github.com/kunal0230/DocVault/releases/download/v1.0.2/app-release.apk",
       )
-    val (_, authUrl, usesApi) = ReleaseVersionHelper.selectApkAssetDownload(listOf(asset), hasToken = true)
+    val debugAsset =
+      GitHubReleaseAsset(
+        name = "app-debug.apk",
+        size = 84_000_000L,
+        url = "https://api.github.com/repos/kunal0230/DocVault/releases/assets/100",
+        browserDownloadUrl = "https://github.com/kunal0230/DocVault/releases/download/v1.0.2/app-debug.apk",
+      )
+    val (_, authUrl, usesApi) =
+      ReleaseVersionHelper.selectApkAssetDownload(listOf(debugAsset, releaseAsset), hasToken = true, preferDebug = false)
     assertEquals("https://api.github.com/repos/kunal0230/DocVault/releases/assets/99", authUrl)
     assertTrue(usesApi)
 
-    val (_, pubUrl, usesPubApi) = ReleaseVersionHelper.selectApkAssetDownload(listOf(asset), hasToken = false)
+    val (_, pubUrl, usesPubApi) =
+      ReleaseVersionHelper.selectApkAssetDownload(listOf(debugAsset, releaseAsset), hasToken = false, preferDebug = false)
     assertEquals("https://github.com/kunal0230/DocVault/releases/download/v1.0.2/app-release.apk", pubUrl)
     assertFalse(usesPubApi)
+
+    val (pickedDbg, _, _) =
+      ReleaseVersionHelper.selectApkAssetDownload(listOf(releaseAsset, debugAsset), hasToken = false, preferDebug = true)
+    assertEquals("app-debug.apk", pickedDbg?.name)
   }
 
   @Test
