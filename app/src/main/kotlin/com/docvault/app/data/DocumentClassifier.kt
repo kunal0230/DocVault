@@ -16,6 +16,8 @@ object DocumentClassifier {
   private val voterIdRegex = Regex("\\b([A-Z]{3}[0-9]{7})\\b")
   private val drivingLicenseRegex =
     Regex("\\b([A-Z]{2}[-\\s]?\\d{2}[-\\s]?(?:19|20)\\d{2}[-\\s]?\\d{7})\\b")
+  private val cameraSuffixTagRegex =
+    Regex("\\b(action[-_ ]?pan|top[-_ ]?shot|long[-_ ]?exposure|night[-_ ]?sight|portrait|photosphere|pano|burst|hdr|raw|original|edited|mp)\\b", RegexOption.IGNORE_CASE)
   private val genericFileNameRegex =
     Regex("^(img|dsc|pxl|scan|doc|document|file|whatsapp|screenshot|cam|photo|image)[-_ ]?\\d*.*", RegexOption.IGNORE_CASE)
 
@@ -222,6 +224,7 @@ object DocumentClassifier {
         .replace('_', ' ')
         .replace('-', ' ')
         .replace('.', ' ')
+        .replace(cameraSuffixTagRegex, " ")
         .replace(Regex("([a-z])([A-Z])"), "$1 $2")
         .replace(Regex("([A-Za-z])(\\d)"), "$1 $2")
     val bodyText = extractedText

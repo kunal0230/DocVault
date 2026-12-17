@@ -15,6 +15,7 @@ import com.docvault.app.sync.DriveSyncWorker
 import com.docvault.app.sync.GoogleDriveApiClient
 import com.docvault.app.sync.GoogleDriveAuthManager
 import com.docvault.app.tools.DocumentToolsEngine
+import com.docvault.app.tools.PhoneScanSummary
 import com.docvault.app.update.AppUpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class AppContainer(application: Application) {
   val syncEngine = DriveSyncEngine(repository, preferences, authManager, driveClient)
   val toolsEngine = DocumentToolsEngine(application)
   val updateManager = AppUpdateManager(application)
+  @Volatile var cachedPhoneScanSummary: PhoneScanSummary? = null
 }
 
 class DocVaultApplication : Application() {

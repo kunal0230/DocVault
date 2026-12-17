@@ -173,5 +173,13 @@ class DocumentClassifierTest {
         fileName = "Expatrio_Sperrkonto.pdf",
       )
     assertEquals(DocCategory.FINANCE_TAX, sperrkonto.category)
+
+    val actionPanPhoto =
+      DocumentClassifier.classify(
+        title = "PXL 20260925 155727495 ACTION PAN 02 ORIGINAL",
+        fileName = "PXL_20260925_155727495.ACTION_PAN-02.ORIGINAL.jpg",
+      )
+    assertEquals(DocCategory.OTHER, actionPanPhoto.category)
+    assertNull(actionPanPhoto.suggestedTitle)
   }
 }

@@ -133,6 +133,24 @@ class PhoneDocumentScannerTest {
         sizeBytes = 120_000L,
       )
 
+    val pixelActionPan =
+      PhoneDocHeuristics.scoreCandidate(
+        fileName = "PXL_20260925_155727495.ACTION_PAN-02.ORIGINAL.jpg",
+        folderPath = "/storage/emulated/0/DCIM/Camera",
+        mimeType = "image/jpeg",
+        sizeBytes = 3_600_000L,
+      )
+    val pixelActionPanWithNoise =
+      PhoneDocHeuristics.scoreCandidate(
+        fileName = "PXL_20260925_155727495.ACTION_PAN-02.ORIGINAL.jpg",
+        folderPath = "/storage/emulated/0/DCIM/Camera",
+        mimeType = "image/jpeg",
+        sizeBytes = 3_600_000L,
+        ocrText = "KA 01 AB",
+      )
+
+    assertEquals(0, pixelActionPan)
+    assertEquals(0, pixelActionPanWithNoise)
     assertEquals(0, pixelPhoto)
     assertEquals(0, genericImg)
     assertEquals(0, screenshot)

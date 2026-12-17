@@ -114,6 +114,9 @@ object PhoneDocHeuristics {
   private val cameraOrScreenshotPrefix =
     Regex("^(img|pxl|mvimg|dsc|screenshot|snap|vid|wa\\d|photo|image)[-_ ]?\\d+", RegexOption.IGNORE_CASE)
 
+  private val cameraSuffixTagRegex =
+    Regex("\\b(action[-_ ]?pan|top[-_ ]?shot|long[-_ ]?exposure|night[-_ ]?sight|portrait|photosphere|pano|burst|hdr|raw|original|edited|mp)\\b", RegexOption.IGNORE_CASE)
+
   private val ignoredPathSegments =
     listOf(
       "/android/data/", "/android/obb/", "/android/media/", "/.thumbnails", "/.trash",
@@ -127,13 +130,22 @@ object PhoneDocHeuristics {
   }
 
   fun hasDocumentOcrSignals(ocrText: String): Boolean {
-    if (ocrText.isBlank() || ocrText.length < 18) return false
+    if (ocrText.isBlank() || ocrText.length < 24) return false
     val bodyStrongCount = docBodyStrongSignals.findAll(ocrText).count()
     if (bodyStrongCount >= 1) return true
-    if (panPattern.containsMatchIn(ocrText)) return true
+    if (panPattern.containsMatchIn(ocrText) &&
+      Regex("income\\s*tax|permanent\\s*account|govt|government", RegexOption.IGNORE_CASE)
+        .containsMatchIn(ocrText)
+    ) {
+      return true
+    }
     if (mrzPattern.containsMatchIn(ocrText)) return true
     if (gstinPattern.containsMatchIn(ocrText)) return true
-    if (ifscPattern.containsMatchIn(ocrText) && docNameKeywords.containsMatchIn(ocrText)) return true
+    if (ifscPattern.containsMatchIn(ocrText) &&
+      Regex("bank|account|statement|branch|cheque|ifsc", RegexOption.IGNORE_CASE).containsMatchIn(ocrText)
+    ) {
+      return true
+    }
     if (aadhaarPattern.containsMatchIn(ocrText) &&
       Regex("aadhaar|aadhar|uidai|male|female|dob|year\\s*of\\s*birth|government\\s*of\\s*india", RegexOption.IGNORE_CASE)
         .containsMatchIn(ocrText)
@@ -143,8 +155,9 @@ object PhoneDocHeuristics {
     val distinctKeywords =
       docNameKeywords.findAll(ocrText)
         .map { it.value.lowercase() }
+        .filter { it.length >= 4 }
         .toSet()
-    return distinctKeywords.size >= 3
+    return distinctKeywords.size >= 4
   }
 
   fun isSupportedNonGifImage(mimeType: String): Boolean {
@@ -169,7 +182,8 @@ object PhoneDocHeuristics {
     val lowerFolder = folderPath.lowercase()
     if (isIgnoredPath("$lowerFolder/$lowerName")) return 0
 
-    val normalizedName = fileName.replace('_', ' ').replace('-', ' ').replace('.', ' ')
+    val rawNormalized = fileName.replace('_', ' ').replace('-', ' ').replace('.', ' ')
+    val normalizedName = rawNormalized.replace(cameraSuffixTagRegex, " ").replace(Regex("\\s+"), " ").trim()
     val isPdf = mimeType.equals("application/pdf", ignoreCase = true) || lowerName.endsWith(".pdf")
     val classified =
       DocumentClassifier.classify(
@@ -192,18 +206,21 @@ object PhoneDocHeuristics {
 
     val inScannerFolder = docScannerFolders.any { folder -> folder in lowerFolder }
     val hasKeywordInName = docNameKeywords.containsMatchIn(normalizedName)
-    val hasStrongClassification = classified.category != DocCategory.OTHER
     val looksLikeRandomCameraShot = cameraOrScreenshotPrefix.containsMatchIn(fileName)
+    val hasStrongClassification =
+      if (looksLikeRandomCameraShot) ocrLooksLikeDoc && classified.category != DocCategory.OTHER
+      else classified.category != DocCategory.OTHER
 
-    if (!inScannerFolder && !hasKeywordInName && !hasStrongClassification && !ocrLooksLikeDoc) {
+    // Unlabeled camera shots (PXL_, IMG_, Screenshot_) MUST prove they contain document text via OCR
+    if (looksLikeRandomCameraShot && !inScannerFolder && !ocrLooksLikeDoc) {
       return 0
     }
-    if (looksLikeRandomCameraShot && !inScannerFolder && !hasKeywordInName && !ocrLooksLikeDoc) {
+    if (!inScannerFolder && !hasKeywordInName && !hasStrongClassification && !ocrLooksLikeDoc) {
       return 0
     }
 
     var score = 50
-    if (hasKeywordInName) score += 25
+    if (hasKeywordInName && !looksLikeRandomCameraShot) score += 25
     if (hasStrongClassification) score += 20
     if (ocrLooksLikeDoc) score += 25
     if (inScannerFolder) score += 15

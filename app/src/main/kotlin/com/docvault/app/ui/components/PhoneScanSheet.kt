@@ -52,14 +52,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -117,7 +115,7 @@ fun PhoneScanSheet(
   var activeScanJob by remember { mutableStateOf<Job?>(null) }
   var scanProgressMsg by remember { mutableStateOf("Scanning phone folders…") }
   var scanProgressPct by remember { mutableStateOf<Float?>(null) }
-  var summary by remember { mutableStateOf<PhoneScanSummary?>(null) }
+  var summary by remember { mutableStateOf(container.cachedPhoneScanSummary) }
   var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
   var activeFilter by remember { mutableStateOf(FILTER_SUGGESTED_ALL) }
   var previewDoc by remember { mutableStateOf<SuggestedPhoneDoc?>(null) }
@@ -143,13 +141,9 @@ fun PhoneScanSheet(
               }
             }
           summary = result
+          container.cachedPhoneScanSummary = result
           hasAllFiles = result.hasAllFilesAccess
-          selectedIds =
-            result.suggestions
-              .filter { it.confidenceScore >= 85 }
-              .take(15)
-              .map { it.id }
-              .toSet()
+          selectedIds = emptySet()
           if (activeFilter == FILTER_ALREADY_IN_VAULT && result.alreadyInVault.isEmpty()) {
             activeFilter = FILTER_SUGGESTED_ALL
           }
@@ -169,15 +163,21 @@ fun PhoneScanSheet(
 
   val allFilesLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-      hasAllFiles = PhoneDocumentScanner.hasAllFilesAccess()
-      runScan()
+      val nowAllFiles = PhoneDocumentScanner.hasAllFilesAccess()
+      val changed = nowAllFiles != hasAllFiles
+      hasAllFiles = nowAllFiles
+      if (changed || summary == null) {
+        runScan()
+      }
     }
 
   LaunchedEffect(Unit) {
-    if (hasMediaPerm || hasAllFiles) {
-      runScan()
-    } else {
-      mediaPermLauncher.launch(PhoneDocumentScanner.requiredMediaPermission())
+    if (summary == null) {
+      if (hasMediaPerm || hasAllFiles) {
+        runScan()
+      } else {
+        mediaPermLauncher.launch(PhoneDocumentScanner.requiredMediaPermission())
+      }
     }
   }
 
@@ -198,260 +198,310 @@ fun PhoneScanSheet(
     }
 
   val isBusy = scanning || importing
-  val sheetState =
-    rememberModalBottomSheetState(
-      skipPartiallyExpanded = true,
-      confirmValueChange = { target -> target != SheetValue.Hidden || !isBusy },
-    )
 
-  ModalBottomSheet(
+  Dialog(
     onDismissRequest = { if (!isBusy) onDismiss() },
-    sheetState = sheetState,
-    properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !isBusy),
+    properties =
+      DialogProperties(
+        usePlatformDefaultWidth = false,
+        dismissOnClickOutside = false,
+        dismissOnBackPress = !isBusy,
+      ),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+    Scaffold(
+      modifier = Modifier.fillMaxSize(),
+      topBar = {
+        TopAppBar(
+          title = {
+            Column {
+              Text("Find Documents on Phone", maxLines = 1, overflow = TextOverflow.Ellipsis)
+              Text(
+                text =
+                  summary?.let {
+                    "${it.suggestions.size} new • ${it.skippedAlreadyInVault} already in Vault (${it.ocrScannedCount} OCR-checked)"
+                  } ?: "Checks IDs, PDFs & folders with OCR",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          },
+          navigationIcon = {
+            IconButton(
+              enabled = !isBusy,
+              onClick = onDismiss,
+            ) {
+              Icon(Icons.Rounded.Close, contentDescription = "Close scanner")
+            }
+          },
+          actions = {
+            IconButton(
+              enabled = !isBusy,
+              onClick = { runScan() },
+            ) {
+              Icon(Icons.Rounded.Refresh, contentDescription = "Rescan phone")
+            }
+          },
+        )
+      },
+      bottomBar = {
+        if (!scanning && summary != null && (summary!!.suggestions.isNotEmpty() || summary!!.alreadyInVault.isNotEmpty())) {
+          val chosen = allSelectablePool.filter { it.id in selectedIds }
+          Surface(tonalElevation = 3.dp) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+              if (importing) {
+                val pct = if (importTotalCount > 0) importDoneCount.toFloat() / importTotalCount else 0f
+                LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                  text = "Encrypting & importing $importDoneCount of $importTotalCount…",
+                  style = MaterialTheme.typography.bodySmall,
+                )
+              } else {
+                Button(
+                  enabled = chosen.isNotEmpty(),
+                  onClick = {
+                    importing = true
+                    importDoneCount = 0
+                    importTotalCount = chosen.size
+                    scope.launch {
+                      var importedOk = 0
+                      val importedIds = mutableSetOf<String>()
+                      try {
+                        for (item in chosen) {
+                          runCatching {
+                            container.repository.importPhoneFileOrUri(
+                              file = item.file,
+                              contentUri = item.contentUri,
+                              displayName = item.displayName,
+                              mimeType = item.mimeType,
+                            )
+                          }.onSuccess {
+                            importedOk++
+                            importedIds += item.id
+                          }
+                          importDoneCount++
+                        }
+                        if (importedIds.isNotEmpty()) {
+                          val prev = summary
+                          if (prev != null) {
+                            val remaining = prev.suggestions.filterNot { it.id in importedIds }
+                            val updated = prev.copy(suggestions = remaining)
+                            summary = updated
+                            container.cachedPhoneScanSummary = updated
+                          }
+                        }
+                        if (importedOk > 0 && settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
+                          DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
+                        }
+                      } finally {
+                        importing = false
+                      }
+                      onImportedCount(importedOk)
+                    }
+                  },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Text(
+                    if (chosen.isEmpty()) "Select documents above to import"
+                    else "Import ${chosen.size} Selected to Encrypted Vault",
+                  )
+                }
+              }
+            }
+          }
+        }
+      },
+    ) { innerPadding ->
+      Column(
+        modifier = Modifier.fillMaxSize().padding(innerPadding).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("Find Documents on Phone", style = MaterialTheme.typography.titleMedium)
-          Text(
-            text =
-              summary?.let {
-                "${it.suggestions.size} new • ${it.skippedAlreadyInVault} already in Vault (${it.ocrScannedCount} OCR-checked)"
-              } ?: "Checks IDs, PDFs, screenshots & folders with OCR",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        IconButton(
-          enabled = !scanning && !importing,
-          onClick = { runScan() },
-        ) {
-          Icon(Icons.Rounded.Refresh, contentDescription = "Rescan phone")
-        }
-      }
-
-      if (!hasAllFiles && !importing) {
-        Card(
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        if (!hasAllFiles && !importing) {
+          Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
           ) {
-            Icon(
-              Icons.Rounded.FolderSpecial,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                "Scan Downloads & WhatsApp PDFs too",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-              )
-              Text(
-                "Android requires All-Files permission to detect PDFs saved by browsers and WhatsApp.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
-              )
-            }
-            TextButton(
-              onClick = {
-                container.lockManager.suppressNextBackgroundLock()
-                allFilesLauncher.launch(PhoneDocumentScanner.buildAllFilesAccessIntent(activity))
-              },
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-              Text("Allow")
+              Icon(
+                Icons.Rounded.FolderSpecial,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  "Scan Downloads & WhatsApp PDFs too",
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                Text(
+                  "Android requires All-Files permission to detect PDFs saved by browsers and WhatsApp.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                )
+              }
+              TextButton(
+                enabled = !scanning,
+                onClick = {
+                  container.lockManager.suppressNextBackgroundLock()
+                  allFilesLauncher.launch(PhoneDocumentScanner.buildAllFilesAccessIntent(activity))
+                },
+              ) {
+                Text("Allow")
+              }
             }
           }
         }
-      }
 
-      if (!hasMediaPerm && !hasAllFiles) {
-        OutlinedButton(
-          onClick = { mediaPermLauncher.launch(PhoneDocumentScanner.requiredMediaPermission()) },
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Text("Grant Media Permission to Scan Images")
-        }
-      }
-
-      if (importing) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          val pct = if (importTotalCount > 0) importDoneCount.toFloat() / importTotalCount else 0f
-          LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
-          Text(
-            text = "Encrypting & importing $importDoneCount of $importTotalCount…",
-            style = MaterialTheme.typography.bodySmall,
-          )
-        }
-      } else if (scanning) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          val pct = scanProgressPct
-          if (pct != null) {
-            LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
-          } else {
-            CircularProgressIndicator()
-          }
-          Text(scanProgressMsg, style = MaterialTheme.typography.bodySmall)
-          TextButton(
-            onClick = {
-              activeScanJob?.cancel()
-              activeScanJob = null
-              scanning = false
-              if (summary == null) onDismiss()
-            },
+        if (!hasMediaPerm && !hasAllFiles) {
+          OutlinedButton(
+            enabled = !scanning,
+            onClick = { mediaPermLauncher.launch(PhoneDocumentScanner.requiredMediaPermission()) },
+            modifier = Modifier.fillMaxWidth(),
           ) {
-            Text("Cancel Scan")
-          }
-        }
-      } else if (summary != null && summary!!.suggestions.isEmpty() && summary!!.alreadyInVault.isEmpty()) {
-        Box(
-          modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "No document files detected on phone. Try tapping 'Allow' above if your PDFs are in Downloads/WhatsApp.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      } else if (summary != null) {
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          FilterChip(
-            selected = activeFilter == FILTER_SUGGESTED_ALL,
-            onClick = { activeFilter = FILTER_SUGGESTED_ALL },
-            label = { Text("New (${summary?.suggestions?.size ?: 0})") },
-          )
-          val idCount = summary?.suggestions?.count { it.classified.category == DocCategory.IDENTITY } ?: 0
-          if (idCount > 0) {
-            FilterChip(
-              selected = activeFilter == FILTER_SUGGESTED_IDS,
-              onClick = { activeFilter = FILTER_SUGGESTED_IDS },
-              label = { Text("IDs ($idCount)") },
-            )
-          }
-          val pdfCount = summary?.suggestions?.count { it.isPdf } ?: 0
-          if (pdfCount > 0) {
-            FilterChip(
-              selected = activeFilter == FILTER_SUGGESTED_PDFS,
-              onClick = { activeFilter = FILTER_SUGGESTED_PDFS },
-              label = { Text("PDFs ($pdfCount)") },
-            )
-          }
-          val dupCount = summary?.alreadyInVault?.size ?: 0
-          if (dupCount > 0) {
-            FilterChip(
-              selected = activeFilter == FILTER_ALREADY_IN_VAULT,
-              onClick = { activeFilter = FILTER_ALREADY_IN_VAULT },
-              label = { Text("In Vault ($dupCount)") },
-            )
-          }
-          if (visibleSuggestions.isNotEmpty()) {
-            TextButton(
-              onClick = {
-                val allIds = visibleSuggestions.map { it.id }.toSet()
-                selectedIds =
-                  if (allIds.all { it in selectedIds }) selectedIds - allIds
-                  else selectedIds + allIds
-              },
-            ) {
-              val allVisibleSelected = visibleSuggestions.all { it.id in selectedIds }
-              Text(if (allVisibleSelected) "Clear" else "Select All")
-            }
+            Text("Grant Media Permission to Scan Images")
           }
         }
 
-        if (visibleSuggestions.isEmpty()) {
+        if (scanning) {
           Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              val pct = scanProgressPct
+              if (pct != null) {
+                LinearProgressIndicator(progress = { pct }, modifier = Modifier.fillMaxWidth())
+              } else {
+                CircularProgressIndicator()
+              }
+              Text(scanProgressMsg, style = MaterialTheme.typography.bodyMedium)
+              Text(
+                "Checking PDFs, IDs & screenshots with on-device OCR…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              TextButton(
+                onClick = {
+                  activeScanJob?.cancel()
+                  activeScanJob = null
+                  scanning = false
+                  if (summary == null) onDismiss()
+                },
+              ) {
+                Text("Cancel Scan")
+              }
+            }
+          }
+        } else if (summary != null && summary!!.suggestions.isEmpty() && summary!!.alreadyInVault.isEmpty()) {
+          Box(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             contentAlignment = Alignment.Center,
           ) {
             Text(
-              text =
-                if (activeFilter != FILTER_ALREADY_IN_VAULT && (summary?.alreadyInVault?.isNotEmpty() == true)) {
-                  "All detected documents are already in your Vault. Tap 'In Vault' above to inspect them."
-                } else {
-                  "No items in this filter."
-                },
+              text = "No document files detected on phone. Try tapping 'Allow' above if your PDFs are in Downloads/WhatsApp.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
-        } else {
-          LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-            contentPadding = PaddingValues(vertical = 4.dp),
+        } else if (summary != null) {
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            items(visibleSuggestions, key = { it.id }) { doc ->
-              val checked = doc.id in selectedIds
-              SuggestedDocRow(
-                doc = doc,
-                sizeStr = Formatter.formatShortFileSize(activity, doc.sizeBytes),
-                checked = checked,
-                onToggle = {
-                  selectedIds = if (checked) selectedIds - doc.id else selectedIds + doc.id
+            FilterChip(
+              selected = activeFilter == FILTER_SUGGESTED_ALL,
+              onClick = { activeFilter = FILTER_SUGGESTED_ALL },
+              label = { Text("New (${summary?.suggestions?.size ?: 0})") },
+            )
+            val idCount = summary?.suggestions?.count { it.classified.category == DocCategory.IDENTITY } ?: 0
+            if (idCount > 0) {
+              FilterChip(
+                selected = activeFilter == FILTER_SUGGESTED_IDS,
+                onClick = { activeFilter = FILTER_SUGGESTED_IDS },
+                label = { Text("IDs ($idCount)") },
+              )
+            }
+            val pdfCount = summary?.suggestions?.count { it.isPdf } ?: 0
+            if (pdfCount > 0) {
+              FilterChip(
+                selected = activeFilter == FILTER_SUGGESTED_PDFS,
+                onClick = { activeFilter = FILTER_SUGGESTED_PDFS },
+                label = { Text("PDFs ($pdfCount)") },
+              )
+            }
+            val dupCount = summary?.alreadyInVault?.size ?: 0
+            if (dupCount > 0) {
+              FilterChip(
+                selected = activeFilter == FILTER_ALREADY_IN_VAULT,
+                onClick = { activeFilter = FILTER_ALREADY_IN_VAULT },
+                label = { Text("In Vault ($dupCount)") },
+              )
+            }
+            if (visibleSuggestions.isNotEmpty()) {
+              TextButton(
+                onClick = {
+                  val allIds = visibleSuggestions.map { it.id }.toSet()
+                  selectedIds =
+                    if (allIds.all { it in selectedIds }) selectedIds - allIds
+                    else selectedIds + allIds
                 },
-                onPreview = { previewDoc = doc },
-              )
-              HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-              )
+              ) {
+                val allVisibleSelected = visibleSuggestions.all { it.id in selectedIds }
+                Text(if (allVisibleSelected) "Clear" else "Select All")
+              }
             }
           }
-        }
 
-        val chosen = allSelectablePool.filter { it.id in selectedIds }
-        Button(
-          enabled = chosen.isNotEmpty() && !importing,
-          onClick = {
-            importing = true
-            importDoneCount = 0
-            importTotalCount = chosen.size
-            scope.launch {
-              var importedOk = 0
-              try {
-                for (item in chosen) {
-                  runCatching {
-                    container.repository.importPhoneFileOrUri(
-                      file = item.file,
-                      contentUri = item.contentUri,
-                      displayName = item.displayName,
-                      mimeType = item.mimeType,
-                    )
-                  }.onSuccess { importedOk++ }
-                  importDoneCount++
-                }
-                if (importedOk > 0 && settings.autoSyncEnabled && !settings.driveFolderId.isNullOrBlank()) {
-                  DriveSyncWorker.enqueueImmediateSync(activity, settings.wifiOnlySync)
-                }
-              } finally {
-                importing = false
-              }
-              onImportedCount(importedOk)
+          if (visibleSuggestions.isEmpty()) {
+            Box(
+              modifier = Modifier.weight(1f).fillMaxWidth(),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text =
+                  if (activeFilter != FILTER_ALREADY_IN_VAULT && (summary?.alreadyInVault?.isNotEmpty() == true)) {
+                    "All detected documents are already in your Vault. Tap 'In Vault' above to inspect them."
+                  } else {
+                    "No items in this filter."
+                  },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
             }
-          },
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Import ${chosen.size} Selected to Encrypted Vault")
+          } else {
+            LazyColumn(
+              modifier = Modifier.weight(1f).fillMaxWidth(),
+              contentPadding = PaddingValues(vertical = 4.dp),
+            ) {
+              items(visibleSuggestions, key = { it.id }) { doc ->
+                val checked = doc.id in selectedIds
+                SuggestedDocRow(
+                  doc = doc,
+                  sizeStr = Formatter.formatShortFileSize(activity, doc.sizeBytes),
+                  checked = checked,
+                  onToggle = {
+                    selectedIds = if (checked) selectedIds - doc.id else selectedIds + doc.id
+                  },
+                  onPreview = { previewDoc = doc },
+                )
+                HorizontalDivider(
+                  thickness = 0.5.dp,
+                  color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+              }
+            }
+          }
         }
       }
     }
