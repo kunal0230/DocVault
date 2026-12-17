@@ -26,15 +26,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 
 @Composable
 fun LockScreen(
   onUnlockRequested: (onError: (String) -> Unit) -> Unit,
 ) {
   var errorText by remember { mutableStateOf<String?>(null) }
+  val lifecycleOwner = LocalLifecycleOwner.current
 
-  LaunchedEffect(Unit) {
-    onUnlockRequested { msg -> errorText = msg }
+  LaunchedEffect(lifecycleOwner) {
+    lifecycleOwner.lifecycle.withResumed {
+      onUnlockRequested { msg -> errorText = msg }
+    }
   }
 
   Scaffold { innerPadding ->

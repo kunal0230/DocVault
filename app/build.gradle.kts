@@ -37,8 +37,9 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = true
-      isShrinkResources = true
+      // Full unminified signed release APK so reflection-heavy libs (Navigation3, PDFBox, ML Kit) and OEM Biometric HALs stay 100% compatible across all phones
+      isMinifyEnabled = false
+      isShrinkResources = false
       if (keystorePropsFile.exists()) {
         signingConfig = signingConfigs.getByName("release")
       }

@@ -15,9 +15,14 @@
     static <1>$Companion Companion;
 }
 
-# Preserve crash/log readability line numbers
--keepattributes SourceFile,LineNumberTable
+# Preserve crash/log readability line numbers & signatures for Compose/Serialization/Nav3
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*,RuntimeVisibleAnnotations,SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Kotlin Metadata & Navigation3 NavKey routes
+-keep class kotlin.Metadata { *; }
+-keep class * implements androidx.navigation3.runtime.NavKey { *; }
+-keepnames class * extends androidx.work.ListenableWorker { *; }
 
 # Biometric / ML Kit / Zip4j safety
 -keep class androidx.biometric.** { *; }
