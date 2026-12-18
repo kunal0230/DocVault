@@ -970,9 +970,8 @@ fun SettingsScreen(
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Text(
-            "Because kunal0230/DocVault is private, GitHub blocks unauthenticated update checks. You can either:\n" +
-              "1. Enter a fine-grained read-only GitHub token (encrypted with Keystore), OR\n" +
-              "2. Point to a separate public APK-only releases repo (e.g. kunal0230/DocVault-Releases) so friends can also update with zero tokens.",
+            "Public GitHub repos (like kunal0230/DocVault) work out of the box with zero token required.\n" +
+              "If you ever point to a private releases repo, enter a fine-grained read-only GitHub token (encrypted with Keystore) below.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
